@@ -331,6 +331,165 @@ const COPY: Record<
   },
 };
 
+const PRICING_COPY: Record<
+  Lang,
+  {
+    title: string;
+    sub: string;
+    plans: {
+      badge: string;
+      name: string;
+      price: string;
+      unit: string;
+      desc: string;
+      features: string[];
+      highlight?: boolean;
+    }[];
+    privacyText: string;
+    privacyLink: string;
+    legalLink: string;
+  }
+> = {
+  es: {
+    title: "Tarifas transparentes · Sin permanencia",
+    sub: "Empieza probando 1 lead real en tu código postal antes de pagar nada.",
+    plans: [
+      {
+        badge: "PASO 1 · SIN RIESGO",
+        name: "Lead de Prueba",
+        price: "0 €",
+        unit: "1er propietario gratis",
+        desc: "Valida cómo llegan las fichas y habla con un propietario real de tu zona.",
+        features: [
+          "1 propietario real en tu Código Postal",
+          "Ficha completa (m², estado, ocupación y motivo)",
+          "Entrega inmediata por Telegram o WhatsApp",
+        ],
+      },
+      {
+        badge: "MÁS ELEGIDO",
+        name: "Pago por Lead / Paquete",
+        price: "45 €",
+        unit: "por lead cualificado",
+        desc: "Paquetes flexibles de 10 o 20 propietarios sin cuotas fijas ni permanencia.",
+        features: [
+          "Solo propietarios con intención de venta",
+          "Sin suscripción mensual obligatoria",
+          "Cualificación de urgencia, ocupación y motivo",
+        ],
+        highlight: true,
+      },
+      {
+        badge: "ZONA BLINDADA",
+        name: "Exclusiva Código Postal",
+        price: "200 €",
+        unit: "/ mes por CP",
+        desc: "Bloquea tu código postal en exclusiva para que ningún competidor reciba tus leads.",
+        features: [
+          "100% de los leads del CP en exclusiva",
+          "Conexión directa a tu Bot de Telegram / CRM",
+          "Sin compromiso de permanencia anual",
+        ],
+      },
+    ],
+    privacyText: "Al enviar aceptas nuestra ",
+    privacyLink: "Política de Privacidad",
+    legalLink: "Aviso Legal",
+  },
+  ca: {
+    title: "Tarifes transparents · Sense permanència",
+    sub: "Comença provant 1 lead real al teu codi postal abans de pagar res.",
+    plans: [
+      {
+        badge: "PAS 1 · SENSE RISC",
+        name: "Lead de Prova",
+        price: "0 €",
+        unit: "1r propietari gratis",
+        desc: "Valida com arriben les fitxes i parla amb un propietari real de la teva zona.",
+        features: [
+          "1 propietari real al teu Codi Postal",
+          "Fitxa completa (m², estat, ocupació i motiu)",
+          "Entrega immediata per Telegram o WhatsApp",
+        ],
+      },
+      {
+        badge: "MÉS TRiat",
+        name: "Pagament per Lead / Paquet",
+        price: "45 €",
+        unit: "per lead qualificat",
+        desc: "Paquets flexibles de 10 o 20 propietaris sense quotes fixes ni permanència.",
+        features: [
+          "Només propietaris amb intenció de venda",
+          "Sense subscripció mensual obligatòria",
+          "Qualificació d'urgència, ocupació i motiu",
+        ],
+        highlight: true,
+      },
+      {
+        badge: "ZONA BLINDADA",
+        name: "Exclusiva Codi Postal",
+        price: "200 €",
+        unit: "/ mes per CP",
+        desc: "Bloqueja el teu codi postal en exclusiva perquè cap competidor rebi els teus leads.",
+        features: [
+          "100% dels leads del CP en exclusiva",
+          "Connexió directa al teu Bot de Telegram / CRM",
+          "Sense compromís de permanència anual",
+        ],
+      },
+    ],
+    privacyText: "En enviar acceptes la nostra ",
+    privacyLink: "Política de Privacitat",
+    legalLink: "Avís Legal",
+  },
+  en: {
+    title: "Transparent pricing · No lock-in",
+    sub: "Start by testing 1 real homeowner lead in your postal code before paying anything.",
+    plans: [
+      {
+        badge: "STEP 1 · RISK-FREE",
+        name: "Free Trial Lead",
+        price: "0 €",
+        unit: "1st homeowner free",
+        desc: "Verify lead quality and speak with a real homeowner in your area first.",
+        features: [
+          "1 real homeowner in your Postal Code",
+          "Full profile (sqm, condition, occupancy & reason)",
+          "Instant delivery via Telegram or WhatsApp",
+        ],
+      },
+      {
+        badge: "MOST POPULAR",
+        name: "Pay per Lead / Pack",
+        price: "45 €",
+        unit: "per qualified lead",
+        desc: "Flexible packs of 10 or 20 homeowners with zero monthly retainers or lock-in.",
+        features: [
+          "Homeowners with verified selling intent",
+          "No mandatory monthly subscription",
+          "Urgency, occupancy & selling reason included",
+        ],
+        highlight: true,
+      },
+      {
+        badge: "LOCKED TERRITORY",
+        name: "Postal Code Exclusivity",
+        price: "200 €",
+        unit: "/ month per zip",
+        desc: "Lock your postal code exclusively so no competing agency receives your leads.",
+        features: [
+          "100% of leads in your postal code",
+          "Direct connection to your Telegram Bot / CRM",
+          "Cancel anytime, no annual lock-in",
+        ],
+      },
+    ],
+    privacyText: "By submitting you accept our ",
+    privacyLink: "Privacy Policy",
+    legalLink: "Legal Notice",
+  },
+};
+
 export default function InmobiliariasClient() {
   const [lang, setLang] = useState<Lang>("es");
   const [nombreAgencia, setNombreAgencia] = useState("");
@@ -351,6 +510,7 @@ export default function InmobiliariasClient() {
   }, []);
 
   const c = COPY[lang];
+  const pCopy = PRICING_COPY[lang];
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -539,6 +699,62 @@ export default function InmobiliariasClient() {
           </div>
         </section>
 
+        {/* Planes y Tarifas */}
+        <section className="space-y-8">
+          <div className="text-center max-w-2xl mx-auto space-y-2">
+            <h2 className="text-2xl sm:text-3xl font-bold text-white">{pCopy.title}</h2>
+            <p className="text-sm text-slate-400">{pCopy.sub}</p>
+          </div>
+          <div className="grid md:grid-cols-3 gap-6">
+            {pCopy.plans.map((plan) => (
+              <div
+                key={plan.name}
+                className={`rounded-2xl p-6 space-y-4 flex flex-col justify-between border transition-all ${
+                  plan.highlight
+                    ? "bg-slate-900/90 border-emerald-400/50 shadow-xl shadow-emerald-500/10"
+                    : "bg-slate-900/50 border-white/10"
+                }`}
+              >
+                <div className="space-y-3">
+                  <span
+                    className={`inline-block text-[10px] font-black px-2.5 py-1 rounded-lg border ${
+                      plan.highlight
+                        ? "bg-emerald-500/20 text-emerald-300 border-emerald-400/40"
+                        : "bg-white/5 text-slate-300 border-white/10"
+                    }`}
+                  >
+                    {plan.badge}
+                  </span>
+                  <h3 className="text-lg font-bold text-white">{plan.name}</h3>
+                  <div className="flex items-baseline gap-1.5">
+                    <span className="text-3xl font-extrabold text-white">{plan.price}</span>
+                    <span className="text-xs text-slate-400">{plan.unit}</span>
+                  </div>
+                  <p className="text-xs text-slate-400 leading-relaxed">{plan.desc}</p>
+                  <ul className="space-y-2 pt-2 border-t border-white/10 text-xs text-slate-300">
+                    {plan.features.map((f) => (
+                      <li key={f} className="flex items-start gap-2">
+                        <span className="text-emerald-400 font-bold">✓</span>
+                        <span>{f}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                <a
+                  href="#solicitar-prueba"
+                  className={`block text-center py-2.5 rounded-xl font-bold text-xs transition-all ${
+                    plan.highlight
+                      ? "bg-emerald-500 hover:bg-emerald-400 text-slate-950"
+                      : "bg-white/10 hover:bg-white/15 text-white"
+                  }`}
+                >
+                  {c.ctaHeader}
+                </a>
+              </div>
+            ))}
+          </div>
+        </section>
+
         {/* Formulario B2B */}
         <section id="solicitar-prueba" className="max-w-2xl mx-auto">
           <div className="bg-slate-900/80 border border-white/10 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6">
@@ -678,6 +894,16 @@ export default function InmobiliariasClient() {
                 >
                   {submitting ? c.btnSending : c.btnSubmit}
                 </button>
+                <p className="text-[11px] text-slate-500 text-center pt-1">
+                  {pCopy.privacyText}
+                  <Link href="/privacidad" className="text-slate-400 underline hover:text-white">
+                    {pCopy.privacyLink}
+                  </Link>
+                  {" · "}
+                  <Link href="/aviso-legal" className="text-slate-400 underline hover:text-white">
+                    {pCopy.legalLink}
+                  </Link>
+                </p>
               </form>
             )}
           </div>

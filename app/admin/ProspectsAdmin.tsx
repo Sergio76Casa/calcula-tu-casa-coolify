@@ -179,6 +179,8 @@ export default function ProspectsAdmin() {
   const [autoCp, setAutoCp] = useState("08201");
   const [autoSearching, setAutoSearching] = useState(false);
   const [autoResultMsg, setAutoResultMsg] = useState<string | null>(null);
+  const [sendingEmailId, setSendingEmailId] = useState<string | null>(null);
+  const [sentEmailIds, setSentEmailIds] = useState<Record<string, boolean>>({});
   const [bulkText, setBulkText] = useState("");
   const [nombreAgencia, setNombreAgencia] = useState("");
   const [personaContacto, setPersonaContacto] = useState("");
@@ -373,6 +375,43 @@ export default function ProspectsAdmin() {
       setProspects((prev) => prev.filter((p) => p.id !== id));
     } catch (err: any) {
       alert("Error al eliminar: " + err.message);
+    }
+  };
+
+  const handleSendDirectEmail = async (
+    p: ProspectItem,
+    subject: string,
+    text: string
+  ) => {
+    if (!p.email) return;
+    setSendingEmailId(p.id);
+    try {
+      const res = await fetch("/api/inmobiliarias/enviar-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          prospectId: p.id,
+          to: p.email,
+          subject,
+          text,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "No se pudo enviar el correo.");
+      }
+      setSentEmailIds((prev) => ({ ...prev, [p.id]: true }));
+      setProspects((prev) =>
+        prev.map((item) =>
+          item.id === p.id && (item.estado || "pendiente") === "pendiente"
+            ? { ...item, estado: "contactada" }
+            : item
+        )
+      );
+    } catch (err: any) {
+      alert("Error al enviar email: " + err.message);
+    } finally {
+      setSendingEmailId(null);
     }
   };
 
@@ -768,18 +807,21 @@ export default function ProspectsAdmin() {
                                 💬 WhatsApp
                               </a>
                             )}
-                            {mailHref && (
-                              <a
-                                href={mailHref}
-                                onClick={() => {
-                                  if (st === "pendiente") {
-                                    handleStatusChange(p.id, "contactada");
-                                  }
-                                }}
-                                className="px-2.5 py-1 rounded-lg bg-blue-500/15 hover:bg-blue-500/25 border border-blue-400/30 text-blue-300 font-semibold"
+                            {p.email && (
+                              <button
+                                type="button"
+                                disabled={sendingEmailId === p.id}
+                                onClick={() =>
+                                  handleSendDirectEmail(p, msg.subject, msg.body)
+                                }
+                                className="px-2.5 py-1 rounded-lg bg-blue-500/15 hover:bg-blue-500/25 disabled:opacity-50 border border-blue-400/30 text-blue-300 font-semibold cursor-pointer"
                               >
-                                ✉️ Email
-                              </a>
+                                {sendingEmailId === p.id
+                                  ? "⏳ Enviando..."
+                                  : sentEmailIds[p.id]
+                                  ? "✅ Email enviado"
+                                  : "✉️ Enviar Email"}
+                              </button>
                             )}
                             {st !== "cliente" && (
                               <button

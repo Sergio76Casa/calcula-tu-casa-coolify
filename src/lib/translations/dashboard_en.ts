@@ -53,7 +53,7 @@ export const dashboardEn = {
       btn: "I want to sell my property →",
       info: "No obligation · Free consultation"
     },
-    stepTitles: ["When do you want to sell?", "Property condition", "Confirm contact info"],
+    stepTitles: ["When do you want to sell?", "Property condition", "Current situation", "Confirm contact info"],
     stepDone: "All done!",
     successTitle: "Request sent!",
     successDesc: "An expert will contact you in the next few hours to coordinate your sale.",
@@ -73,6 +73,11 @@ export const dashboardEn = {
       usePhone: "We will use your phone {phone} to contact you and coordinate the visit.",
       confirmPhone: "Confirm the phone number to call you to coordinate the valuation visit.",
       phonePlaceholder: "+34 600 000 000"
+    },
+    situacion: {
+      ocupada:   { q: "Is it occupied or rented?", no: "No, it's vacant", si: "Yes, it's occupied" },
+      anunciada: { q: "Is it already for sale?", no: "Not yet", portales: "Yes, on portals", inmobiliaria: "Yes, with an agency" },
+      motivo:    { q: "Reason for selling (optional)", cambio_casa: "Moving to another home", herencia: "Inheritance", economico: "Financial need", cambio_ciudad: "Relocating (city/job)", otro: "Other" }
     },
     back: "← Back",
     next: "Next →",

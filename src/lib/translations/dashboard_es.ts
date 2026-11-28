@@ -53,7 +53,7 @@ export const dashboardEs = {
       btn: "Quiero vender mi propiedad →",
       info: "Sin compromiso · El contacto es gratuito"
     },
-    stepTitles: ["¿Cuándo quieres vender?", "Estado de la vivienda", "Confirma tu contacto"],
+    stepTitles: ["¿Cuándo quieres vender?", "Estado de la vivienda", "Situación actual", "Confirma tu contacto"],
     stepDone: "¡Todo listo!",
     successTitle: "¡Solicitud enviada!",
     successDesc: "Un experto se pondrá en contacto contigo en las próximas horas para coordinar tu venta.",
@@ -73,6 +73,11 @@ export const dashboardEs = {
       usePhone: "Usaremos tu teléfono {phone} para contactarte y coordinar la visita.",
       confirmPhone: "Confirma el teléfono al que llamarte para coordinar la visita de valoración.",
       phonePlaceholder: "+34 600 000 000"
+    },
+    situacion: {
+      ocupada:   { q: "¿Está ocupada o alquilada?", no: "No, está libre", si: "Sí, está ocupada" },
+      anunciada: { q: "¿Ya está a la venta?", no: "Todavía no", portales: "Sí, en portales", inmobiliaria: "Sí, con una inmobiliaria" },
+      motivo:    { q: "Motivo de la venta (opcional)", cambio_casa: "Cambio de casa", herencia: "Herencia", economico: "Necesidad económica", cambio_ciudad: "Cambio de ciudad/trabajo", otro: "Otro" }
     },
     back: "← Atrás",
     next: "Siguiente →",

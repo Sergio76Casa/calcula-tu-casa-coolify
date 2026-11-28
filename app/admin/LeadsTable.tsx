@@ -17,6 +17,9 @@ export interface LeadRow {
   lang:                   string | null;
   venta_urgencia?:        string | null;
   venta_estado?:          string | null;
+  venta_ocupada?:         string | null;
+  venta_anunciada?:       string | null;
+  venta_motivo?:          string | null;
   quiere_vender?:         boolean;
   direccion?:             string;
   precio?:                number;
@@ -84,6 +87,9 @@ function buildAgencyWaLink(l: LeadRow): string | null {
     l.email ? `- Email: ${l.email}` : null,
     l.venta_urgencia || l.utm_campaign ? `- Urgencia/Intención: ${l.venta_urgencia || l.utm_campaign}` : null,
     l.venta_estado ? `- Situación venta: ${l.venta_estado}` : null,
+    l.venta_ocupada ? `- Ocupada/alquilada: ${l.venta_ocupada === "si" ? "Sí" : "No (libre)"}` : null,
+    l.venta_anunciada ? `- Ya a la venta: ${l.venta_anunciada}` : null,
+    l.venta_motivo ? `- Motivo de venta: ${l.venta_motivo}` : null,
     ``,
     `🏠 *Datos de la Vivienda:*`,
     `- Dirección: ${l.direccion || "—"}`,
@@ -286,6 +292,14 @@ export default function LeadsTable({ leads, onRefresh, lang = "es" }: { leads: L
                     {l.utm_source && (
                       <span className="text-[9px] text-slate-500 truncate max-w-[95px]" title={`Origen: ${l.utm_source}`}>
                         {l.utm_source}
+                      </span>
+                    )}
+                    {(l.venta_ocupada || l.venta_anunciada || l.venta_motivo) && (
+                      <span
+                        className="text-[9px] text-emerald-300/80 truncate max-w-[110px]"
+                        title={`Ocupada: ${l.venta_ocupada || "—"} | Anunciada: ${l.venta_anunciada || "—"} | Motivo: ${l.venta_motivo || "—"}`}
+                      >
+                        {[l.venta_anunciada, l.venta_motivo].filter(Boolean).join(" · ")}
                       </span>
                     )}
                   </div>

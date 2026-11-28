@@ -39,6 +39,42 @@ async function extractOrLookupPostalCode(address: string): Promise<string> {
   return "";
 }
 
+const SITUACION_OCUPADA: Record<string, string> = {
+  no: "No, está libre",
+  si: "Sí, ocupada o alquilada",
+};
+const SITUACION_ANUNCIADA: Record<string, string> = {
+  no: "Todavía no está a la venta",
+  portales: "Ya anunciada en portales",
+  inmobiliaria: "Ya está con una inmobiliaria",
+};
+const SITUACION_MOTIVO: Record<string, string> = {
+  cambio_casa: "Cambio de casa",
+  herencia: "Herencia",
+  economico: "Necesidad económica",
+  cambio_ciudad: "Cambio de ciudad/trabajo",
+  otro: "Otro",
+};
+
+function pickAllowed(value: unknown, allowed: Record<string, string>): string {
+  return typeof value === "string" && value in allowed ? value : "";
+}
+
+// Líneas legibles con la situación del inmueble (solo las que tengan dato)
+function situacionLines(lead: any): { label: string; value: string }[] {
+  const out: { label: string; value: string }[] = [];
+  if (lead?.venta_ocupada && SITUACION_OCUPADA[lead.venta_ocupada]) {
+    out.push({ label: "Ocupación", value: SITUACION_OCUPADA[lead.venta_ocupada] });
+  }
+  if (lead?.venta_anunciada && SITUACION_ANUNCIADA[lead.venta_anunciada]) {
+    out.push({ label: "Estado de la venta", value: SITUACION_ANUNCIADA[lead.venta_anunciada] });
+  }
+  if (lead?.venta_motivo && SITUACION_MOTIVO[lead.venta_motivo]) {
+    out.push({ label: "Motivo de venta", value: SITUACION_MOTIVO[lead.venta_motivo] });
+  }
+  return out;
+}
+
 async function handleRoutingAndNotification(
   lead: any,
   propiedadId: string,
@@ -86,6 +122,9 @@ async function handleRoutingAndNotification(
       leadDetails += `\n📋 *Detalles de Venta:*\n`;
       leadDetails += `• *Urgencia:* ${urgencia || "No especificada"}\n`;
       leadDetails += `• *Estado del inmueble:* ${estadoVenta || "No especificado"}\n`;
+      for (const s of situacionLines(lead)) {
+        leadDetails += `• *${s.label}:* ${s.value}\n`;
+      }
     } else {
       leadDetails += `🔔 *Nuevo Lead Registrado*\n\n`;
       leadDetails += `👤 *Datos del Propietario:*\n`;
@@ -138,6 +177,7 @@ async function handleRoutingAndNotification(
       lead.email ? `- Email: ${lead.email}` : null,
       urgencia || lead.utm_campaign ? `- Urgencia/Intención: ${urgencia || lead.utm_campaign}` : null,
       estadoVenta ? `- Situación venta: ${estadoVenta}` : null,
+      ...situacionLines(lead).map((s) => `- ${s.label}: ${s.value}`),
       ``,
       `🏠 *Datos de la Vivienda:*`,
       `- Dirección: ${propiedad.direccion_completa}`,
@@ -171,7 +211,8 @@ async function handleRoutingAndNotification(
         `• *Cert. Energético:* ${certLabel}\n` +
         `• *Valoración IA:* ${precioLabel}` +
         (isHotLead || lead.utm_campaign ? `\n🔥 *Urgencia:* ${urgencia || lead.utm_campaign}` : "") +
-        (estadoVenta ? `\n📌 *Situación:* ${estadoVenta}` : ""),
+        (estadoVenta ? `\n📌 *Situación:* ${estadoVenta}` : "") +
+        situacionLines(lead).map((s) => `\n📌 *${s.label}:* ${s.value}`).join(""),
         agency.telegram_chat_id.trim()
       );
 
@@ -266,11 +307,14 @@ export async function PATCH(req: Request) {
     }
 
     if (action === "sell") {
-      const { urgencia, estado, telefono } = body;
+      const { urgencia, estado, telefono, ocupada, anunciada, motivo } = body;
       const updatedLead = await pbUpdate("leads", leadId, {
         quiere_vender: true,
         venta_urgencia: urgencia,
         venta_estado: estado,
+        venta_ocupada: pickAllowed(ocupada, SITUACION_OCUPADA),
+        venta_anunciada: pickAllowed(anunciada, SITUACION_ANUNCIADA),
+        venta_motivo: pickAllowed(motivo, SITUACION_MOTIVO),
         telefono_final: telefono ? telefono.trim() : null,
       });
 

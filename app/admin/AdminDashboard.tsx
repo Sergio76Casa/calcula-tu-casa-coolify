@@ -99,6 +99,7 @@ export default function AdminDashboard() {
           test_variant: r.test_variant, utm_source: r.utm_source, utm_campaign: r.utm_campaign,
           pdf_downloaded: r.pdf_downloaded, lang: r.lang,
           venta_urgencia: r.venta_urgencia, venta_estado: r.venta_estado, quiere_vender: r.quiere_vender,
+          venta_ocupada: r.venta_ocupada, venta_anunciada: r.venta_anunciada, venta_motivo: r.venta_motivo,
           direccion: prop?.direccion_completa,
           certificado_energetico: prop?.certificado_energetico,
           precio: val?.precio_sugerido,

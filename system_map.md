@@ -184,6 +184,19 @@ Todas las colecciones están desplegadas en **PocketBase v0.42.2** con campos `a
 12. **[2026-11-22] Email Opcional en Leads y Visibilidad de Campaña UTM (`PocketBase`, `pb_schema.json`, `LeadsTable.tsx`):**
    - Cambiado `leads.email` a `required: false` en PocketBase y `pb_schema.json` para permitir capturas solo con nombre y teléfono sin error.
    - Añadida etiqueta visible de campaña (`venta_1_3_meses`, `venta_3_6_meses`, `manychat`) en la columna `URGENCIA` de `/admin` y en las notificaciones de Telegram.
+13. **[2026-11-22 / 2026-11-25] Landing B2B `/inmobiliarias` Multi-idioma (`ES`/`CA`/`EN`) y Colección `prospectos_inmobiliarias`:**
+   - Creada la colección `prospectos_inmobiliarias` en PocketBase (`nombre_agencia`, `persona_contacto`, `telefono`, `email`, `web`, `ciudad`, `codigo_postal`, `origen`, `estado`, `notas`).
+   - Creada la ruta `app/inmobiliarias/page.tsx` + `InmobiliariasClient.tsx` con soporte completo en **Español (`ES`), Català (`CA`) e Inglés (`EN`)**, selector en cabecera y detección automática por parámetro de URL (`?lang=ca|es|en`) o navegador.
+   - Creado el endpoint `POST /api/inmobiliarias` y el helper compartido `src/lib/telegram.ts` (`cleanPhone`, `sendTelegramAlert`) para guardar solicitudes B2B y notificar al instante por Telegram.
+14. **[2026-11-25] Cumplimiento RGPD, Consentimiento Explícito y Páginas Legales (`/privacidad`, `/aviso-legal`, `src/lib/legal.ts`):**
+   - Añadidos en PocketBase (`leads`) los campos `consentimiento`, `consentimiento_fecha` y `consentimiento_texto`.
+   - En `LeadCaptureStep.tsx`: añadida casilla obligatoria sin premarcar en `ES`/`CA`/`EN` autorizando la cesión a una inmobiliaria colaboradora de la zona, frase de beneficio transparente y eliminados los testimonios y cuenta atrás ficticios.
+   - En `POST /api/lead`: validación obligatoria (`consentimiento === true`).
+   - Creadas las páginas `/privacidad` y `/aviso-legal` con los datos de **Lobador LLC** (`EIN 61-2065759`, `2105 Vista Oeste St NW, Suite E-1351, Albuquerque, NM 87120, Estados Unidos`, `info@thelusacia.com`).
+15. **[2026-11-25] Módulo Prospección B2B + Auto-Buscador de Agencias (Flujo A) + Fix Login PB v0.42 (`ProspectsAdmin.tsx`, `LoginGate.tsx`, `/api/inmobiliarias/buscar`, `/api/inmobiliarias/enviar-email`):**
+   - Corregido `LoginGate.tsx` para autenticar contra `_superusers` en PocketBase v0.42 (con fallback a `admins`).
+   - Integrado el **Auto-Buscador de Inmobiliarias (`POST /api/inmobiliarias/buscar`)** en `/admin` -> `🎯 Captación de Agencias`: rastrea webs reales de inmobiliarias por ciudad y CP, extrae teléfonos y emails corporativos verificados y los guarda sin duplicados en `prospectos_inmobiliarias` (27 agencias de Sabadell `08201`–`08208` ya extraídas y guardadas en PocketBase).
+   - Añadido selector de idioma del mensaje (`CA`, `ES`, `EN`) con enlace `?lang=`, ocultación automática del botón `💬 WhatsApp` cuando el teléfono es fijo (`9xx`/`8xx` -> `☎️ (fijo)`), y endpoint `POST /api/inmobiliarias/enviar-email` para envío directo en 1 clic vía Resend (`from: info@calculatucasa.com`, `reply_to: info@thelusacia.com`, *pendiente de configurar `RESEND_API_KEY` en Coolify y subir a producción*).
 
 ---
 

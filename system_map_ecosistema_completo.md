@@ -175,13 +175,33 @@ La arquitectura actual (**Next.js + PocketBase + OpenStreetMap/Nominatim + Gemin
 
 ---
 
-## 6. Índice de Documentación del Proyecto en la Carpeta `ValorExacto`
+## 6. Sistema B2B de Captación de Inmobiliarias y Estado Actual (Fase 5B)
+
+### 6.1 Embudo y Herramientas B2B Desplegadas
+1. **Landing B2B (`https://calculatucasa.com/inmobiliarias`):**
+   - Disponible en **Español (`?lang=es`)**, **Català (`?lang=ca`)** e **Inglés (`?lang=en`)**.
+   - Muestra ejemplo real de ficha de propietario y formulario de solicitud de 1 lead de prueba gratis conectado a PocketBase (`prospectos_inmobiliarias`) y a `@calculatucasa_leads_bot`.
+2. **Módulo `🎯 Captación de Agencias (Prospección B2B)` en `/admin` (`ProspectsAdmin.tsx`):**
+   - **Auto-Buscador integrado (`🔍 Auto-Buscar Agencias` / `POST /api/inmobiliarias/buscar`):** rastrea webs reales de inmobiliarias por ciudad y código postal, extrae teléfonos y emails corporativos verificados y evita duplicados.
+   - **Base de datos actual:** **27 inmobiliarias reales de Sabadell (`08201` a `08208`)** ya extraídas y guardadas en `prospectos_inmobiliarias`.
+   - **Contacto inteligente:** selector de plantilla (*Tengo 1 lead en tu CP*, *Primer contacto frío*, *Último aviso exclusividad*), selector de idioma del mensaje (`CA`, `ES`, `EN`) con enlace `?lang=`, y detección de teléfonos fijos (`9xx`/`8xx`) para mostrar `💬 WhatsApp` únicamente en teléfonos móviles (`6xx`/`7xx`).
+   - **Envío de Email en 1 clic (`POST /api/inmobiliarias/enviar-email`):** programado en local para enviar desde `/admin` vía **Resend** (`CalculaTuCasa.com <info@calculatucasa.com>` con `Reply-To: info@thelusacia.com`) sin abrir Outlook. *(Pendiente mañana: crear cuenta gratuita en `resend.com`, añadir registros DNS/reenvío en Squarespace, poner `RESEND_API_KEY` en Coolify y desplegar).*
+3. **Marco Legal y RGPD (`/privacidad` y `/aviso-legal`):**
+   - Titular configurado en `src/lib/legal.ts`: **Lobador LLC** (`EIN 61-2065759`, `2105 Vista Oeste St NW, Suite E-1351, Albuquerque, NM 87120, Estados Unidos`, `info@thelusacia.com`).
+   - Casilla obligatoria de consentimiento explícito en `LeadCaptureStep.tsx` (`ES`/`CA`/`EN`) registrada en PocketBase (`consentimiento`, `consentimiento_fecha`, `consentimiento_texto`).
+
+---
+
+## 7. Índice de Documentación del Proyecto en la Carpeta `ValorExacto`
 
 | Archivo | Ubicación | Contenido |
 | :--- | :--- | :--- |
-| **[system_map.md](file:///c:/Users/USER/Desktop/Proyectos%20Antigravity/ValorExacto/system_map.md)** | Raíz (`ValorExacto/`) | Mapa técnico completo de la aplicación web Next.js 14, APIs, motor Gemini, generador PDF, esquema PocketBase y changelog de código. |
-| **[system_map_ecosistema_completo.md](file:///c:/Users/USER/Desktop/Proyectos%20Antigravity/ValorExacto/system_map_ecosistema_completo.md)** | Raíz (`ValorExacto/`) | Este documento: mapa global del negocio, redes sociales, flujo ManyChat, UTMs y monetización B2B. |
+| **[system_map.md](file:///c:/Users/USER/Desktop/Proyectos%20Antigravity/ValorExacto/system_map.md)** | Raíz (`ValorExacto/`) | Mapa técnico completo de la aplicación web Next.js 14, APIs, motor Gemini, generador PDF, esquema PocketBase y changelog de código (ítems 1 a 15). |
+| **[system_map_ecosistema_completo.md](file:///c:/Users/USER/Desktop/Proyectos%20Antigravity/ValorExacto/system_map_ecosistema_completo.md)** | Raíz (`ValorExacto/`) | Este documento: mapa global del negocio, redes sociales, flujo ManyChat, UTMs, prospección B2B y monetización. |
 | **[CREDENCIALES_SERVIDOR.md](file:///c:/Users/USER/Desktop/Proyectos%20Antigravity/ValorExacto/CREDENCIALES_SERVIDOR.md)** | Raíz (`ValorExacto/`, ignorado en Git) | Todas las URLs, IPs, usuarios y contraseñas de Hetzner, Coolify, PocketBase, `/admin` e Instagram. |
-| **[Checklist_Paso_a_Paso_Lanzamiento.md](file:///c:/Users/USER/Desktop/Proyectos%20Antigravity/ValorExacto/Estrategias%20lanzamiento/Checklist_Paso_a_Paso_Lanzamiento.md)** | `Estrategias lanzamiento/` | Checklist interactivo de 7 fases (Fases 1 a 5 completadas; siguiente paso: Fase 6 — Meta Ads Manager). |
+| **[Checklist_Paso_a_Paso_Lanzamiento.md](file:///c:/Users/USER/Desktop/Proyectos%20Antigravity/ValorExacto/Estrategias%20lanzamiento/Checklist_Paso_a_Paso_Lanzamiento.md)** | `Estrategias lanzamiento/` | Checklist interactivo (Fases 1 a 5 completadas; **Fase 5B en curso: validación con inmobiliarias**; Fase 6: Meta Ads; Fase 8: hoja de ruta de tráfico). |
+| **[n8n_flujo_A_encontrar_agencias.json](file:///c:/Users/USER/Desktop/Proyectos%20Antigravity/ValorExacto/Estrategias%20lanzamiento/n8n_flujo_A_encontrar_agencias.json)** | `Estrategias lanzamiento/` | Flujo exportable para n8n (alternativa externa al Auto-Buscador ya integrado en `/admin`). |
+| **[Guia_Flujo_A_n8n_Encontrar_Agencias.md](file:///c:/Users/USER/Desktop/Proyectos%20Antigravity/ValorExacto/Estrategias%20lanzamiento/Guia_Flujo_A_n8n_Encontrar_Agencias.md)** | `Estrategias lanzamiento/` | Guía paso a paso del Flujo A en n8n. |
+| **[Analisis_Competencia_valoracionvivienda.md](file:///c:/Users/USER/Desktop/Proyectos%20Antigravity/ValorExacto/Estrategias%20lanzamiento/Analisis_Competencia_valoracionvivienda.md)** | `Estrategias lanzamiento/` | Análisis a fondo de la competencia `valoracionvivienda.com` (Hanok Agency): mapa del sitio, embudo, oferta B2B (45 €/lead), tecnología, comparativa con CalculaTuCasa e ideas priorizadas. |
 | **[Manual_Operativo_Cuentas_ManyChat_MetaAds_y_Costes.md](file:///c:/Users/USER/Desktop/Proyectos%20Antigravity/ValorExacto/Estrategias%20lanzamiento/Manual_Operativo_Cuentas_ManyChat_MetaAds_y_Costes.md)** | `Estrategias lanzamiento/` | Manual operativo detallado clic a clic de cuentas profesionales, ManyChat, Meta Ads y costes. |
 | **[Guia_Paso_a_Paso_Embudo_Hibrido_ManyChat_Web.md](file:///c:/Users/USER/Desktop/Proyectos%20Antigravity/ValorExacto/Estrategias%20lanzamiento/Guia_Paso_a_Paso_Embudo_Hibrido_ManyChat_Web.md)** | `Estrategias lanzamiento/` | Explicación estratégica del Embudo Híbrido ManyChat + Web + Panel `/admin`. |

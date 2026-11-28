@@ -52,7 +52,7 @@ function OptionCard({ icon, label, sub, selected, onClick }: {
 function StepDots({ step }: { step: number }) {
   return (
     <div className="flex gap-2 justify-center mb-6">
-      {[1, 2, 3].map(s => (
+      {[1, 2, 3, 4].map(s => (
         <div key={s} className={`h-1.5 rounded-full transition-all duration-300 ${
           s === step ? "w-6 bg-emerald-400" : s < step ? "w-4 bg-emerald-400/50" : "w-4 bg-white/20"
         }`} />
@@ -61,12 +61,44 @@ function StepDots({ step }: { step: number }) {
   );
 }
 
+function ChipGroup({ label, options, value, onChange }: {
+  label: string;
+  options: { v: string; label: string }[];
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  return (
+    <div>
+      <p className="text-xs sm:text-sm font-semibold text-white mb-2">{label}</p>
+      <div className="flex flex-wrap gap-2">
+        {options.map(o => (
+          <button
+            key={o.v}
+            type="button"
+            onClick={() => onChange(o.v)}
+            className={`px-3 py-2 rounded-xl border text-xs sm:text-sm transition-all ${
+              value === o.v
+                ? "border-emerald-400 bg-emerald-400/10 text-emerald-300 font-semibold"
+                : "border-white/10 bg-white/5 text-slate-300 hover:border-white/30"
+            }`}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 // ─── Main component ───────────────────────────────────────────────────────────
 
 export default function SellModal({ leadId, telefono_inicial, onClose, lang = "es" }: Props) {
-  const [step,     setStep]     = useState<0 | 1 | 2 | 3>(0);
+  const [step,     setStep]     = useState<0 | 1 | 2 | 3 | 4>(0);
   const [urgencia, setUrgencia] = useState("");
   const [estado,   setEstado]   = useState("");
+  const [ocupada,  setOcupada]  = useState("");
+  const [anunciada, setAnunciada] = useState("");
+  const [motivo,   setMotivo]   = useState("");
   const [telefono, setTelefono] = useState(telefono_inicial || "");
   const [saving,   setSaving]   = useState(false);
   const [done,     setDone]     = useState(false);
@@ -104,6 +136,9 @@ export default function SellModal({ leadId, telefono_inicial, onClose, lang = "e
             action: "sell",
             urgencia,
             estado,
+            ocupada,
+            anunciada,
+            motivo,
             telefono: telefono.trim(),
           }),
         });
@@ -215,8 +250,55 @@ export default function SellModal({ leadId, telefono_inicial, onClose, lang = "e
               </div>
             )}
 
-            {/* ── Step 3 ─────────────────────────────────────────────────────── */}
+            {/* ── Step 3: Situación actual ───────────────────────────────────── */}
             {step === 3 && (
+              <div className="space-y-5">
+                <ChipGroup
+                  label={t.situacion.ocupada.q}
+                  value={ocupada}
+                  onChange={setOcupada}
+                  options={[
+                    { v: "no", label: t.situacion.ocupada.no },
+                    { v: "si", label: t.situacion.ocupada.si },
+                  ]}
+                />
+                <ChipGroup
+                  label={t.situacion.anunciada.q}
+                  value={anunciada}
+                  onChange={setAnunciada}
+                  options={[
+                    { v: "no",           label: t.situacion.anunciada.no },
+                    { v: "portales",     label: t.situacion.anunciada.portales },
+                    { v: "inmobiliaria", label: t.situacion.anunciada.inmobiliaria },
+                  ]}
+                />
+                <ChipGroup
+                  label={t.situacion.motivo.q}
+                  value={motivo}
+                  onChange={setMotivo}
+                  options={[
+                    { v: "cambio_casa",   label: t.situacion.motivo.cambio_casa },
+                    { v: "herencia",      label: t.situacion.motivo.herencia },
+                    { v: "economico",     label: t.situacion.motivo.economico },
+                    { v: "cambio_ciudad", label: t.situacion.motivo.cambio_ciudad },
+                    { v: "otro",          label: t.situacion.motivo.otro },
+                  ]}
+                />
+                <div className="flex gap-2 mt-2">
+                  <button type="button" onClick={() => setStep(2)}
+                    className="flex-1 py-3 border border-white/10 hover:border-white/30 text-slate-400 hover:text-white rounded-xl transition-colors text-sm">
+                    {t.back}
+                  </button>
+                  <button type="button" disabled={!ocupada || !anunciada} onClick={() => setStep(4)}
+                    className="flex-[2] py-3 bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 disabled:cursor-not-allowed text-slate-900 font-bold rounded-xl transition-colors">
+                    {t.next}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* ── Step 4: Contacto ───────────────────────────────────────────── */}
+            {step === 4 && (
               <div className="space-y-4">
                 {hasInitialPhone ? (
                   <div className="bg-emerald-400/5 border border-emerald-400/20 rounded-xl p-4 text-center">
@@ -240,7 +322,7 @@ export default function SellModal({ leadId, telefono_inicial, onClose, lang = "e
 
                 {error && <p className="text-red-400 text-xs">{error}</p>}
                 <div className="flex gap-2">
-                  <button type="button" onClick={() => setStep(2)}
+                  <button type="button" onClick={() => setStep(3)}
                     className="flex-1 py-3 border border-white/10 hover:border-white/30 text-slate-400 hover:text-white rounded-xl transition-colors text-sm">
                     {t.back}
                   </button>

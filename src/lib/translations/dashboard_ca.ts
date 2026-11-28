@@ -53,7 +53,7 @@ export const dashboardCa = {
       btn: "Vull vendre la meva propietat →",
       info: "Sense compromís · El contacte és gratuït"
     },
-    stepTitles: ["Quan vols vendre?", "Estat de l'habitatge", "Confirma el teu contacte"],
+    stepTitles: ["Quan vols vendre?", "Estat de l'habitatge", "Situació actual", "Confirma el teu contacte"],
     stepDone: "Tot llest!",
     successTitle: "Sol·licitud enviada!",
     successDesc: "Un expert es posarà en contacte amb tu en les properes hores per coordinar la teva venda.",
@@ -73,6 +73,11 @@ export const dashboardCa = {
       usePhone: "Utilitzarem el teu telèfon {phone} per contactar amb tu i coordinar la visita.",
       confirmPhone: "Confirma el telèfon al qual trucar-te per coordinar la visita de valoració.",
       phonePlaceholder: "+34 600 000 000"
+    },
+    situacion: {
+      ocupada:   { q: "Està ocupada o llogada?", no: "No, està lliure", si: "Sí, està ocupada" },
+      anunciada: { q: "Ja està a la venda?", no: "Encara no", portales: "Sí, en portals", inmobiliaria: "Sí, amb una immobiliària" },
+      motivo:    { q: "Motiu de la venda (opcional)", cambio_casa: "Canvi de casa", herencia: "Herència", economico: "Necessitat econòmica", cambio_ciudad: "Canvi de ciutat/feina", otro: "Altre" }
     },
     back: "← Enrere",
     next: "Següent →",
