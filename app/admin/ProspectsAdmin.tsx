@@ -2,6 +2,10 @@
 
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { pbClient } from "@/lib/pocketbase-client";
+import {
+  COMARCAS_BARCELONA,
+  ALL_MUNICIPIOS_BARCELONA,
+} from "@/lib/barcelonaMunicipalities";
 
 export interface ProspectItem {
   id: string;
@@ -175,12 +179,25 @@ export default function ProspectsAdmin() {
   const [showAdd, setShowAdd] = useState(false);
   const [showBulk, setShowBulk] = useState(false);
   const [showAutoSearch, setShowAutoSearch] = useState(false);
-  const [autoCiudad, setAutoCiudad] = useState("Sabadell");
-  const [autoCp, setAutoCp] = useState("08201");
+  const [autoComarca, setAutoComarca] = useState("all");
+  const [autoManualMode, setAutoManualMode] = useState(false);
+  const [autoCiudad, setAutoCiudad] = useState("Rubí");
+  const [autoCp, setAutoCp] = useState("08191");
   const [autoSearching, setAutoSearching] = useState(false);
   const [autoResultMsg, setAutoResultMsg] = useState<string | null>(null);
   const [sendingEmailId, setSendingEmailId] = useState<string | null>(null);
   const [sentEmailIds, setSentEmailIds] = useState<Record<string, boolean>>({});
+  const [showCompose, setShowCompose] = useState(false);
+  const [composeTo, setComposeTo] = useState("");
+  const [composeAgency, setComposeAgency] = useState("");
+  const [composeZone, setComposeZone] = useState("Sabadell");
+  const [composeSubject, setComposeSubject] = useState("");
+  const [composeBody, setComposeBody] = useState("");
+  const [composeSaveProspect, setComposeSaveProspect] = useState(true);
+  const [composeSending, setComposeSending] = useState(false);
+  const [composeMsg, setComposeMsg] = useState<string | null>(null);
+  const [editingEmailId, setEditingEmailId] = useState<string | null>(null);
+  const [editingEmailVal, setEditingEmailVal] = useState("");
   const [bulkText, setBulkText] = useState("");
   const [nombreAgencia, setNombreAgencia] = useState("");
   const [personaContacto, setPersonaContacto] = useState("");
@@ -212,6 +229,35 @@ export default function ProspectsAdmin() {
   const pendingCount = useMemo(
     () => prospects.filter((p) => (p.estado || "pendiente") === "pendiente").length,
     [prospects]
+  );
+
+  // Mapa de conteo de agencias por Código Postal y por Municipio
+  const cpCounts = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const p of prospects) {
+      const cp = (p.codigo_postal || "").trim();
+      if (cp) map[cp] = (map[cp] || 0) + 1;
+    }
+    return map;
+  }, [prospects]);
+
+  const selectedMunicipioObj = useMemo(
+    () => ALL_MUNICIPIOS_BARCELONA.find((m) => m.nombre === autoCiudad) || null,
+    [autoCiudad]
+  );
+
+  const handleSelectMunicipio = useCallback(
+    (nombreMuni: string, currentCpCounts: Record<string, number> = cpCounts) => {
+      setAutoCiudad(nombreMuni);
+      const found = ALL_MUNICIPIOS_BARCELONA.find((m) => m.nombre === nombreMuni);
+      if (found && found.cps.length > 0) {
+        const firstPending = found.cps.find((cp) => !currentCpCounts[cp]);
+        setAutoCp(firstPending || found.cps[0]);
+      } else {
+        setAutoCp("");
+      }
+    },
+    [cpCounts]
   );
 
   const filtered = useMemo(() => {
@@ -314,7 +360,24 @@ export default function ProspectsAdmin() {
       setAutoResultMsg(
         `✅ Encontradas ${data.found} agencias verificadas en ${[autoCiudad, autoCp].filter(Boolean).join(" ")}: ${data.inserted} nuevas guardadas, ${data.skipped} duplicadas omitidas.`
       );
-      await fetchProspects();
+      const updatedList = await pbClient
+        .collection("prospectos_inmobiliarias")
+        .getFullList<ProspectItem>({ sort: "-created" });
+      setProspects(updatedList);
+
+      // Avanzar automáticamente al siguiente CP pendiente de ese municipio
+      if (!autoManualMode && selectedMunicipioObj) {
+        const nextCounts: Record<string, number> = {};
+        for (const p of updatedList) {
+          const cp = (p.codigo_postal || "").trim();
+          if (cp) nextCounts[cp] = (nextCounts[cp] || 0) + 1;
+        }
+        if (autoCp) nextCounts[autoCp] = (nextCounts[autoCp] || 0) + 1;
+        const nextPending = selectedMunicipioObj.cps.find((cp) => !nextCounts[cp]);
+        if (nextPending) {
+          setAutoCp(nextPending);
+        }
+      }
     } catch (err: any) {
       setAutoResultMsg(`❌ Error: ${err.message}`);
     } finally {
@@ -394,6 +457,7 @@ export default function ProspectsAdmin() {
           to: p.email,
           subject,
           text,
+          lang: msgLang,
         }),
       });
       const data = await res.json();
@@ -412,6 +476,85 @@ export default function ProspectsAdmin() {
       alert("Error al enviar email: " + err.message);
     } finally {
       setSendingEmailId(null);
+    }
+  };
+
+  const handlePrefillCompose = (
+    tpl: TemplateKey = template,
+    l: MsgLang = msgLang,
+    agName: string = composeAgency,
+    zn: string = composeZone
+  ) => {
+    const dummy: ProspectItem = {
+      id: "compose",
+      nombre_agencia: agName.trim() || (l === "ca" ? "equip" : l === "en" ? "team" : "equipo"),
+      ciudad: zn.trim(),
+      created: "",
+    };
+    const built = buildMessage(tpl, l, dummy);
+    setComposeSubject(built.subject);
+    setComposeBody(built.body);
+  };
+
+  const handleSendCustomEmail = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!composeTo.trim() || !composeSubject.trim() || !composeBody.trim()) return;
+    setComposeSending(true);
+    setComposeMsg(null);
+    try {
+      let createdProspectId: string | undefined;
+      if (composeSaveProspect) {
+        try {
+          const rec = await pbClient.collection("prospectos_inmobiliarias").create({
+            nombre_agencia: composeAgency.trim() || composeTo.trim().split("@")[0],
+            email: composeTo.trim(),
+            ciudad: composeZone.trim(),
+            origen: "manual",
+            estado: "contactada",
+            notas: `Email enviado manualmente: ${composeSubject.trim()}`,
+          });
+          createdProspectId = rec.id;
+        } catch {
+          // Si ya existe o falla guardado opcional, continuamos con el envío
+        }
+      }
+
+      const res = await fetch("/api/inmobiliarias/enviar-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          prospectId: createdProspectId,
+          to: composeTo.trim(),
+          subject: composeSubject.trim(),
+          text: composeBody.trim(),
+          lang: msgLang,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "No se pudo enviar el correo.");
+      }
+      setComposeMsg(`✅ Correo enviado correctamente a ${composeTo.trim()} con firma corporativa.`);
+      setComposeTo("");
+      if (composeSaveProspect) await fetchProspects();
+    } catch (err: any) {
+      setComposeMsg(`❌ Error: ${err.message}`);
+    } finally {
+      setComposeSending(false);
+    }
+  };
+
+  const handleSaveRowEmail = async (id: string) => {
+    const clean = editingEmailVal.trim();
+    try {
+      await pbClient.collection("prospectos_inmobiliarias").update(id, { email: clean });
+      setProspects((prev) =>
+        prev.map((item) => (item.id === id ? { ...item, email: clean } : item))
+      );
+      setEditingEmailId(null);
+      setEditingEmailVal("");
+    } catch (err: any) {
+      alert("Error al guardar email: " + err.message);
     }
   };
 
@@ -510,7 +653,24 @@ export default function ProspectsAdmin() {
               <button
                 type="button"
                 onClick={() => {
+                  const next = !showCompose;
+                  setShowCompose(next);
+                  setShowAutoSearch(false);
+                  setShowBulk(false);
+                  setShowAdd(false);
+                  if (next && !composeSubject && !composeBody) {
+                    handlePrefillCompose();
+                  }
+                }}
+                className="px-3 py-1.5 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 text-xs font-bold text-indigo-300 border border-indigo-400/40 cursor-pointer"
+              >
+                ✉️ Enviar a Correo Nuevo
+              </button>
+              <button
+                type="button"
+                onClick={() => {
                   setShowAutoSearch(!showAutoSearch);
+                  setShowCompose(false);
                   setShowBulk(false);
                   setShowAdd(false);
                 }}
@@ -522,6 +682,7 @@ export default function ProspectsAdmin() {
                 type="button"
                 onClick={() => {
                   setShowBulk(!showBulk);
+                  setShowCompose(false);
                   setShowAdd(false);
                   setShowAutoSearch(false);
                 }}
@@ -533,6 +694,7 @@ export default function ProspectsAdmin() {
                 type="button"
                 onClick={() => {
                   setShowAdd(!showAdd);
+                  setShowCompose(false);
                   setShowBulk(false);
                   setShowAutoSearch(false);
                 }}
@@ -543,6 +705,103 @@ export default function ProspectsAdmin() {
             </div>
           </div>
 
+          {/* Redactar y Enviar a un Correo Nuevo */}
+          {showCompose && (
+            <form
+              onSubmit={handleSendCustomEmail}
+              className="bg-indigo-950/30 border border-indigo-400/30 rounded-xl p-4 space-y-3"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-bold text-indigo-200">
+                    ✉️ Enviar correo desde info@calculatucasa.com (con Firma Corporativa)
+                  </p>
+                  <p className="text-[11px] text-slate-400">
+                    Escribe cualquier dirección de correo. Las respuestas llegarán a info@thelusacia.com.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handlePrefillCompose()}
+                  className="px-2.5 py-1 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/30 text-indigo-200 text-[11px] font-semibold cursor-pointer"
+                >
+                  🔄 Cargar plantilla ({msgLang.toUpperCase()})
+                </button>
+              </div>
+
+              <div className="grid sm:grid-cols-3 gap-3">
+                <input
+                  type="email"
+                  required
+                  value={composeTo}
+                  onChange={(e) => setComposeTo(e.target.value)}
+                  placeholder="Para (Email destino) * ej. info@agencia.com"
+                  className="px-3 py-2 bg-slate-950 border border-white/10 rounded-lg text-xs text-white outline-none focus:border-indigo-400"
+                />
+                <input
+                  type="text"
+                  value={composeAgency}
+                  onChange={(e) => setComposeAgency(e.target.value)}
+                  placeholder="Nombre inmobiliaria (opcional)"
+                  className="px-3 py-2 bg-slate-950 border border-white/10 rounded-lg text-xs text-white outline-none focus:border-indigo-400"
+                />
+                <input
+                  type="text"
+                  value={composeZone}
+                  onChange={(e) => setComposeZone(e.target.value)}
+                  placeholder="Ciudad o CP (ej. Sabadell 08201)"
+                  className="px-3 py-2 bg-slate-950 border border-white/10 rounded-lg text-xs text-white outline-none focus:border-indigo-400"
+                />
+              </div>
+
+              <input
+                type="text"
+                required
+                value={composeSubject}
+                onChange={(e) => setComposeSubject(e.target.value)}
+                placeholder="Asunto del correo *"
+                className="w-full px-3 py-2 bg-slate-950 border border-white/10 rounded-lg text-xs text-white outline-none focus:border-indigo-400"
+              />
+
+              <textarea
+                rows={5}
+                required
+                value={composeBody}
+                onChange={(e) => setComposeBody(e.target.value)}
+                placeholder="Escribe aquí el mensaje... (la firma corporativa con logo de CalculaTuCasa.com se añade automáticamente al pie)"
+                className="w-full px-3 py-2 bg-slate-950 border border-white/10 rounded-lg text-xs text-white outline-none focus:border-indigo-400"
+              />
+
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={composeSaveProspect}
+                    onChange={(e) => setComposeSaveProspect(e.target.checked)}
+                    className="accent-indigo-500"
+                  />
+                  Guardar también esta inmobiliaria en la tabla de prospectos
+                </label>
+
+                <button
+                  type="submit"
+                  disabled={composeSending}
+                  className="px-5 py-2 rounded-lg bg-indigo-500 hover:bg-indigo-400 disabled:opacity-50 text-white font-bold text-xs cursor-pointer transition-colors"
+                >
+                  {composeSending
+                    ? "⏳ Enviando correo..."
+                    : "🚀 Enviar correo ahora"}
+                </button>
+              </div>
+
+              {composeMsg && (
+                <p className="text-xs text-slate-200 bg-slate-950/80 border border-white/10 rounded-lg px-3 py-2">
+                  {composeMsg}
+                </p>
+              )}
+            </form>
+          )}
+
           {/* Auto-Buscador de Agencias (Flujo A integrado) */}
           {showAutoSearch && (
             <form
@@ -552,39 +811,183 @@ export default function ProspectsAdmin() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <p className="text-xs font-bold text-blue-200">
-                    🤖 Buscador Automático de Inmobiliarias (Flujo A integrado)
+                    🤖 Buscador Automático de Inmobiliarias (Flujo A integrado · Comarcas de Barcelona)
                   </p>
                   <p className="text-[11px] text-slate-400">
-                    Rastrea webs de inmobiliarias reales de la zona, extrae sus teléfonos y emails corporativos y las guarda sin duplicados.
+                    Selecciona Municipio y Código Postal (`✅` ya buscados · `⭕` pendientes). Al terminar un CP salta automáticamente al siguiente pendiente.
                   </p>
                 </div>
+                <div className="flex items-center gap-2">
+                  {!autoManualMode && (
+                    <select
+                      value={autoComarca}
+                      onChange={(e) => {
+                        const cId = e.target.value;
+                        setAutoComarca(cId);
+                        const pool =
+                          cId === "all"
+                            ? ALL_MUNICIPIOS_BARCELONA
+                            : COMARCAS_BARCELONA.find((c) => c.id === cId)?.municipios || [];
+                        if (pool.length > 0) {
+                          const firstWithPending = pool.find((m) =>
+                            m.cps.some((cp) => !cpCounts[cp])
+                          );
+                          handleSelectMunicipio((firstWithPending || pool[0]).nombre);
+                        }
+                      }}
+                      className="px-2.5 py-1 bg-slate-950 border border-blue-400/30 rounded-lg text-[11px] text-blue-200 outline-none"
+                    >
+                      <option value="all">📍 Todas las comarcas de Barcelona (12)</option>
+                      {COMARCAS_BARCELONA.map((c) => {
+                        const doneMunis = c.municipios.filter((m) =>
+                          m.cps.every((cp) => (cpCounts[cp] || 0) > 0)
+                        ).length;
+                        return (
+                          <option key={c.id} value={c.id}>
+                            {c.nombre} ({doneMunis}/{c.municipios.length} completados)
+                          </option>
+                        );
+                      })}
+                    </select>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setAutoManualMode(!autoManualMode)}
+                    className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-white/10 text-[11px] text-slate-300 cursor-pointer"
+                  >
+                    {autoManualMode ? "📋 Volver a lista Barcelona" : "✍️ Otra ciudad manual"}
+                  </button>
+                </div>
               </div>
-              <div className="grid sm:grid-cols-3 gap-3">
-                <input
-                  type="text"
-                  required
-                  value={autoCiudad}
-                  onChange={(e) => setAutoCiudad(e.target.value)}
-                  placeholder="Ciudad (ej. Sabadell o Terrassa)"
-                  className="px-3 py-2 bg-slate-950 border border-white/10 rounded-lg text-xs text-white outline-none focus:border-blue-400"
-                />
-                <input
-                  type="text"
-                  value={autoCp}
-                  onChange={(e) => setAutoCp(e.target.value)}
-                  placeholder="Código Postal (ej. 08201)"
-                  className="px-3 py-2 bg-slate-950 border border-white/10 rounded-lg text-xs text-white outline-none focus:border-blue-400"
-                />
-                <button
-                  type="submit"
-                  disabled={autoSearching}
-                  className="px-4 py-2 rounded-lg bg-blue-500 hover:bg-blue-400 disabled:opacity-50 text-white font-bold text-xs cursor-pointer transition-colors"
-                >
-                  {autoSearching
-                    ? "⏳ Buscando webs y contactos (~6s)..."
-                    : "🚀 Buscar y Guardar Agencias"}
-                </button>
-              </div>
+
+              {autoManualMode ? (
+                <div className="grid sm:grid-cols-3 gap-3">
+                  <input
+                    type="text"
+                    required
+                    value={autoCiudad}
+                    onChange={(e) => setAutoCiudad(e.target.value)}
+                    placeholder="Ciudad (ej. Madrid, Girona...)"
+                    className="px-3 py-2 bg-slate-950 border border-white/10 rounded-lg text-xs text-white outline-none focus:border-blue-400"
+                  />
+                  <input
+                    type="text"
+                    value={autoCp}
+                    onChange={(e) => setAutoCp(e.target.value)}
+                    placeholder="Código Postal (opcional)"
+                    className="px-3 py-2 bg-slate-950 border border-white/10 rounded-lg text-xs text-white outline-none focus:border-blue-400"
+                  />
+                  <button
+                    type="submit"
+                    disabled={autoSearching}
+                    className="px-4 py-2 rounded-lg bg-blue-500 hover:bg-blue-400 disabled:opacity-50 text-white font-bold text-xs cursor-pointer transition-colors"
+                  >
+                    {autoSearching
+                      ? "⏳ Buscando webs y contactos (~6s)..."
+                      : "🚀 Buscar y Guardar Agencias"}
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <div className="grid sm:grid-cols-3 gap-3">
+                    {/* Casilla 1: Selector de Municipio */}
+                    <select
+                      value={autoCiudad}
+                      onChange={(e) => handleSelectMunicipio(e.target.value)}
+                      className="px-3 py-2 bg-slate-950 border border-white/10 rounded-lg text-xs text-white outline-none focus:border-blue-400"
+                    >
+                      {(autoComarca === "all"
+                        ? COMARCAS_BARCELONA
+                        : COMARCAS_BARCELONA.filter((c) => c.id === autoComarca)
+                      ).map((comarca) => (
+                        <optgroup
+                          key={comarca.id}
+                          label={`── ${comarca.nombre.toUpperCase()} ──`}
+                        >
+                          {comarca.municipios.map((m) => {
+                            const searchedCps = m.cps.filter((cp) => (cpCounts[cp] || 0) > 0).length;
+                            const totalAg = m.cps.reduce((acc, cp) => acc + (cpCounts[cp] || 0), 0);
+                            const icon =
+                              searchedCps === m.cps.length
+                                ? "✅"
+                                : searchedCps > 0
+                                ? "🟡"
+                                : "⭕";
+                            return (
+                              <option key={m.nombre} value={m.nombre}>
+                                {icon} {m.nombre} ({searchedCps}/{m.cps.length} CPs
+                                {totalAg > 0 ? ` · ${totalAg} ag.` : " · Pendiente"})
+                              </option>
+                            );
+                          })}
+                        </optgroup>
+                      ))}
+                    </select>
+
+                    {/* Casilla 2: Selector de Código Postal del Municipio */}
+                    <select
+                      value={autoCp}
+                      onChange={(e) => setAutoCp(e.target.value)}
+                      className="px-3 py-2 bg-slate-950 border border-white/10 rounded-lg text-xs text-white outline-none focus:border-blue-400 font-mono"
+                    >
+                      {(selectedMunicipioObj?.cps || []).map((cp) => {
+                        const count = cpCounts[cp] || 0;
+                        return (
+                          <option key={cp} value={cp}>
+                            {count > 0
+                              ? `✅ ${cp} — Ya buscado (${count} agencias)`
+                              : `⭕ ${cp} — Pendiente de buscar`}
+                          </option>
+                        );
+                      })}
+                      <option value="">
+                        🌐 Buscar {autoCiudad} completo (sin filtrar CP)
+                      </option>
+                    </select>
+
+                    <button
+                      type="submit"
+                      disabled={autoSearching}
+                      className="px-4 py-2 rounded-lg bg-blue-500 hover:bg-blue-400 disabled:opacity-50 text-white font-bold text-xs cursor-pointer transition-colors"
+                    >
+                      {autoSearching
+                        ? "⏳ Buscando webs y contactos (~6s)..."
+                        : `🚀 Buscar ${autoCiudad} ${autoCp}`}
+                    </button>
+                  </div>
+
+                  {/* Píldoras visuales de CPs del municipio seleccionado */}
+                  {selectedMunicipioObj && selectedMunicipioObj.cps.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                      <span className="text-[11px] text-slate-400 mr-1">
+                        CPs de <strong className="text-white">{selectedMunicipioObj.nombre}</strong>:
+                      </span>
+                      {selectedMunicipioObj.cps.map((cp) => {
+                        const count = cpCounts[cp] || 0;
+                        const active = autoCp === cp;
+                        return (
+                          <button
+                            key={cp}
+                            type="button"
+                            onClick={() => setAutoCp(cp)}
+                            className={`px-2 py-0.5 rounded-md text-[11px] font-mono transition-all cursor-pointer border ${
+                              active
+                                ? "ring-2 ring-blue-400 "
+                                : ""
+                            }${
+                              count > 0
+                                ? "bg-emerald-500/15 text-emerald-300 border-emerald-400/30"
+                                : "bg-slate-900 text-slate-400 border-white/10 hover:text-white"
+                            }`}
+                          >
+                            {count > 0 ? `✅ ${cp} (${count})` : `⭕ ${cp}`}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </>
+              )}
               {autoResultMsg && (
                 <p className="text-xs text-slate-200 bg-slate-950/80 border border-white/10 rounded-lg px-3 py-2">
                   {autoResultMsg}
@@ -760,7 +1163,57 @@ export default function ProspectsAdmin() {
                               )}
                             </div>
                           )}
-                          {p.email && <div className="text-[11px] text-slate-400">✉️ {p.email}</div>}
+                          {editingEmailId === p.id ? (
+                            <div className="flex items-center gap-1 pt-0.5">
+                              <input
+                                type="email"
+                                value={editingEmailVal}
+                                onChange={(e) => setEditingEmailVal(e.target.value)}
+                                placeholder="info@agencia.com"
+                                className="px-2 py-1 bg-slate-950 border border-blue-400/40 rounded text-[11px] text-white outline-none w-40"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => handleSaveRowEmail(p.id)}
+                                className="px-1.5 py-0.5 rounded bg-emerald-500 text-slate-950 font-bold text-[10px] cursor-pointer"
+                              >
+                                OK
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditingEmailId(null)}
+                                className="text-[10px] text-slate-400 hover:text-white px-1 cursor-pointer"
+                              >
+                                ✕
+                              </button>
+                            </div>
+                          ) : p.email ? (
+                            <div className="text-[11px] text-slate-400 flex items-center gap-1.5">
+                              <span>✉️ {p.email}</span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingEmailId(p.id);
+                                  setEditingEmailVal(p.email || "");
+                                }}
+                                title="Editar email"
+                                className="text-[10px] text-slate-500 hover:text-white cursor-pointer"
+                              >
+                                ✏️
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingEmailId(p.id);
+                                setEditingEmailVal("");
+                              }}
+                              className="text-[11px] text-blue-400 hover:underline cursor-pointer block"
+                            >
+                              + Añadir email
+                            </button>
+                          )}
                           {p.web && (
                             <a
                               href={p.web.startsWith("http") ? p.web : `https://${p.web}`}

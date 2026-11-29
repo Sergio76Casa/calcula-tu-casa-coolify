@@ -196,7 +196,11 @@ Todas las colecciones están desplegadas en **PocketBase v0.42.2** con campos `a
 15. **[2026-11-25] Módulo Prospección B2B + Auto-Buscador de Agencias (Flujo A) + Fix Login PB v0.42 (`ProspectsAdmin.tsx`, `LoginGate.tsx`, `/api/inmobiliarias/buscar`, `/api/inmobiliarias/enviar-email`):**
    - Corregido `LoginGate.tsx` para autenticar contra `_superusers` en PocketBase v0.42 (con fallback a `admins`).
    - Integrado el **Auto-Buscador de Inmobiliarias (`POST /api/inmobiliarias/buscar`)** en `/admin` -> `🎯 Captación de Agencias`: rastrea webs reales de inmobiliarias por ciudad y CP, extrae teléfonos y emails corporativos verificados y los guarda sin duplicados en `prospectos_inmobiliarias` (27 agencias de Sabadell `08201`–`08208` ya extraídas y guardadas en PocketBase).
-   - Añadido selector de idioma del mensaje (`CA`, `ES`, `EN`) con enlace `?lang=`, ocultación automática del botón `💬 WhatsApp` cuando el teléfono es fijo (`9xx`/`8xx` -> `☎️ (fijo)`), y endpoint `POST /api/inmobiliarias/enviar-email` para envío directo en 1 clic vía Resend (`from: info@calculatucasa.com`, `reply_to: info@thelusacia.com`, *pendiente de configurar `RESEND_API_KEY` en Coolify y subir a producción*).
+   - Añadido selector de idioma del mensaje (`CA`, `ES`, `EN`) con enlace `?lang=`, ocultación automática del botón `💬 WhatsApp` cuando el teléfono es fijo (`9xx`/`8xx` -> `☎️ (fijo)`), y endpoint `POST /api/inmobiliarias/enviar-email` para envío directo en 1 clic vía **Resend** (cuenta de Resend accedida con login de **GitHub**, dominio `calculatucasa.com` verificado con DKIM/SPF en Squarespace, `from: CalculaTuCasa.com <info@calculatucasa.com>`, `reply_to: info@thelusacia.com` y redirección `info@calculatucasa.com` -> `info@thelusacia.com` activa en Squarespace).
+16. **[2026-11-28] Cualificación Profunda de Venta (`SellModal.tsx`), Tarifas en `/inmobiliarias` y Páginas SEO `/precio-m2/[ciudad]`:**
+   - Añadidos a PocketBase (`leads`) y `SellModal.tsx` (`ES`/`CA`/`EN`) los campos `venta_ocupada`, `venta_anunciada` y `venta_motivo`, conectados con las alertas de Telegram, ficha de WhatsApp y `/admin`.
+   - Añadida sección de tarifas transparentes sin permanencia (`0 €` prueba / `45 €` por lead / `200 €/mes` exclusiva CP) y enlaces legales en `/inmobiliarias`.
+   - Creadas las páginas SEO por barrio `/precio-m2/sabadell` y `/precio-m2/terrassa` (`app/precio-m2/[ciudad]/page.tsx`).
 
 ---
 
