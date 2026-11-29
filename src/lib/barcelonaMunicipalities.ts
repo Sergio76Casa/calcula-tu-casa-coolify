@@ -1,19 +1,27 @@
-export interface MunicipioBcn {
+import { EXTRA_SPAIN_COMARCAS } from "./spainProvincesExtra";
+
+export interface MunicipioCat {
   nombre: string;
   comarca: string;
+  provincia: string;
   cps: string[];
 }
 
-export interface ComarcaBcn {
+export interface ComarcaCat {
   id: string;
   nombre: string;
+  provincia: string;
   municipios: { nombre: string; cps: string[] }[];
 }
 
-export const COMARCAS_BARCELONA: ComarcaBcn[] = [
+const CATALUNYA_COMARCAS: ComarcaCat[] = [
+  // ═══════════════════════════════════════════════════════════════════════════
+  // 1. PROVINCIA DE BARCELONA (08xxx)
+  // ═══════════════════════════════════════════════════════════════════════════
   {
     id: "valles_occidental",
     nombre: "Vallès Occidental",
+    provincia: "Barcelona",
     municipios: [
       { nombre: "Sabadell", cps: ["08201", "08202", "08203", "08204", "08205", "08206", "08207", "08208"] },
       { nombre: "Terrassa", cps: ["08221", "08222", "08223", "08224", "08225", "08226", "08227", "08228"] },
@@ -42,6 +50,7 @@ export const COMARCAS_BARCELONA: ComarcaBcn[] = [
   {
     id: "barcelones",
     nombre: "Barcelonès",
+    provincia: "Barcelona",
     municipios: [
       {
         nombre: "Barcelona",
@@ -53,27 +62,16 @@ export const COMARCAS_BARCELONA: ComarcaBcn[] = [
           "08041", "08042",
         ],
       },
-      {
-        nombre: "L'Hospitalet de Llobregat",
-        cps: ["08901", "08902", "08903", "08904", "08905", "08906", "08907", "08908"],
-      },
-      {
-        nombre: "Badalona",
-        cps: ["08911", "08912", "08913", "08914", "08915", "08916", "08917", "08918"],
-      },
-      {
-        nombre: "Santa Coloma de Gramenet",
-        cps: ["08921", "08922", "08923", "08924"],
-      },
-      {
-        nombre: "Sant Adrià de Besòs",
-        cps: ["08930"],
-      },
+      { nombre: "L'Hospitalet de Llobregat", cps: ["08901", "08902", "08903", "08904", "08905", "08906", "08907", "08908"] },
+      { nombre: "Badalona", cps: ["08911", "08912", "08913", "08914", "08915", "08916", "08917", "08918"] },
+      { nombre: "Santa Coloma de Gramenet", cps: ["08921", "08922", "08923", "08924"] },
+      { nombre: "Sant Adrià de Besòs", cps: ["08930"] },
     ],
   },
   {
     id: "baix_llobregat",
     nombre: "Baix Llobregat",
+    provincia: "Barcelona",
     municipios: [
       { nombre: "Cornellà de Llobregat", cps: ["08940"] },
       { nombre: "Sant Boi de Llobregat", cps: ["08830"] },
@@ -110,6 +108,7 @@ export const COMARCAS_BARCELONA: ComarcaBcn[] = [
   {
     id: "valles_oriental",
     nombre: "Vallès Oriental",
+    provincia: "Barcelona",
     municipios: [
       { nombre: "Granollers", cps: ["08401", "08402", "08403"] },
       { nombre: "Mollet del Vallès", cps: ["08100"] },
@@ -155,6 +154,7 @@ export const COMARCAS_BARCELONA: ComarcaBcn[] = [
   {
     id: "maresme",
     nombre: "Maresme",
+    provincia: "Barcelona",
     municipios: [
       { nombre: "Mataró", cps: ["08301", "08302", "08303", "08304"] },
       { nombre: "Premià de Mar", cps: ["08330"] },
@@ -191,6 +191,7 @@ export const COMARCAS_BARCELONA: ComarcaBcn[] = [
   {
     id: "garraf",
     nombre: "Garraf",
+    provincia: "Barcelona",
     municipios: [
       { nombre: "Vilanova i la Geltrú", cps: ["08800"] },
       { nombre: "Sitges", cps: ["08870"] },
@@ -203,6 +204,7 @@ export const COMARCAS_BARCELONA: ComarcaBcn[] = [
   {
     id: "alt_penedes",
     nombre: "Alt Penedès",
+    provincia: "Barcelona",
     municipios: [
       { nombre: "Vilafranca del Penedès", cps: ["08720"] },
       { nombre: "Sant Sadurní d'Anoia", cps: ["08770"] },
@@ -235,6 +237,7 @@ export const COMARCAS_BARCELONA: ComarcaBcn[] = [
   {
     id: "bages",
     nombre: "Bages",
+    provincia: "Barcelona",
     municipios: [
       { nombre: "Manresa", cps: ["08241", "08242", "08243"] },
       { nombre: "Sant Joan de Vilatorrada", cps: ["08250"] },
@@ -263,6 +266,7 @@ export const COMARCAS_BARCELONA: ComarcaBcn[] = [
   {
     id: "osona",
     nombre: "Osona i Lluçanès",
+    provincia: "Barcelona",
     municipios: [
       { nombre: "Vic", cps: ["08500"] },
       { nombre: "Manlleu", cps: ["08560"] },
@@ -290,6 +294,7 @@ export const COMARCAS_BARCELONA: ComarcaBcn[] = [
   {
     id: "anoia",
     nombre: "Anoia",
+    provincia: "Barcelona",
     municipios: [
       { nombre: "Igualada", cps: ["08700"] },
       { nombre: "Piera", cps: ["08784"] },
@@ -312,6 +317,7 @@ export const COMARCAS_BARCELONA: ComarcaBcn[] = [
   {
     id: "bergueda",
     nombre: "Berguedà",
+    provincia: "Barcelona",
     municipios: [
       { nombre: "Berga", cps: ["08600"] },
       { nombre: "Gironella", cps: ["08680"] },
@@ -328,6 +334,7 @@ export const COMARCAS_BARCELONA: ComarcaBcn[] = [
   {
     id: "moianes",
     nombre: "Moianès",
+    provincia: "Barcelona",
     municipios: [
       { nombre: "Moià", cps: ["08180"] },
       { nombre: "Castellterçol", cps: ["08183"] },
@@ -339,12 +346,325 @@ export const COMARCAS_BARCELONA: ComarcaBcn[] = [
       { nombre: "Collsuspina", cps: ["08178"] },
     ],
   },
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // 2. PROVINCIA DE GIRONA (17xxx)
+  // ═══════════════════════════════════════════════════════════════════════════
+  {
+    id: "girones",
+    nombre: "Gironès",
+    provincia: "Girona",
+    municipios: [
+      { nombre: "Girona", cps: ["17001", "17002", "17003", "17004", "17005", "17006", "17007"] },
+      { nombre: "Salt", cps: ["17190"] },
+      { nombre: "Cassà de la Selva", cps: ["17244"] },
+      { nombre: "Llagostera", cps: ["17240"] },
+      { nombre: "Sarrià de Ter", cps: ["17840"] },
+      { nombre: "Celrà", cps: ["17460"] },
+      { nombre: "Bescanó", cps: ["17162"] },
+      { nombre: "Vilablareix", cps: ["17180"] },
+      { nombre: "Quart", cps: ["17242"] },
+      { nombre: "Fornells de la Selva", cps: ["17458"] },
+      { nombre: "Sant Gregori", cps: ["17150"] },
+      { nombre: "Sant Julià de Ramis", cps: ["17481"] },
+      { nombre: "Aiguaviva", cps: ["17181"] },
+    ],
+  },
+  {
+    id: "la_selva",
+    nombre: "La Selva",
+    provincia: "Girona",
+    municipios: [
+      { nombre: "Blanes", cps: ["17300"] },
+      { nombre: "Lloret de Mar", cps: ["17310"] },
+      { nombre: "Santa Coloma de Farners", cps: ["17430"] },
+      { nombre: "Tossa de Mar", cps: ["17320"] },
+      { nombre: "Vidreres", cps: ["17411"] },
+      { nombre: "Maçanet de la Selva", cps: ["17412"] },
+      { nombre: "Caldes de Malavella", cps: ["17455"] },
+      { nombre: "Arbúcies", cps: ["17401"] },
+      { nombre: "Sils", cps: ["17410"] },
+      { nombre: "Anglès", cps: ["17160"] },
+      { nombre: "Riells i Viabrea", cps: ["17404"] },
+      { nombre: "Hostalric", cps: ["17450"] },
+      { nombre: "Breda", cps: ["17400"] },
+      { nombre: "Amer", cps: ["17170"] },
+      { nombre: "Sant Hilari Sacalm", cps: ["17403"] },
+    ],
+  },
+  {
+    id: "baix_emporda",
+    nombre: "Baix Empordà",
+    provincia: "Girona",
+    municipios: [
+      { nombre: "Palafrugell", cps: ["17200", "17210", "17211", "17212"] },
+      { nombre: "Sant Feliu de Guíxols", cps: ["17220"] },
+      { nombre: "Palamós", cps: ["17230"] },
+      { nombre: "Castell-Platja d'Aro", cps: ["17250", "17249"] },
+      { nombre: "La Bisbal d'Empordà", cps: ["17100"] },
+      { nombre: "Torroella de Montgrí", cps: ["17257", "17258"] },
+      { nombre: "Calonge i Sant Antoni", cps: ["17251", "17252"] },
+      { nombre: "Santa Cristina d'Aro", cps: ["17246"] },
+      { nombre: "Begur", cps: ["17255"] },
+      { nombre: "Pals", cps: ["17256"] },
+      { nombre: "Verges", cps: ["17142"] },
+    ],
+  },
+  {
+    id: "alt_emporda",
+    nombre: "Alt Empordà",
+    provincia: "Girona",
+    municipios: [
+      { nombre: "Figueres", cps: ["17600"] },
+      { nombre: "Roses", cps: ["17480"] },
+      { nombre: "Castelló d'Empúries", cps: ["17486", "17487"] },
+      { nombre: "L'Escala", cps: ["17130"] },
+      { nombre: "Vilafant", cps: ["17740"] },
+      { nombre: "Llançà", cps: ["17490"] },
+      { nombre: "La Jonquera", cps: ["17700"] },
+      { nombre: "Cadaqués", cps: ["17488"] },
+      { nombre: "Peralada", cps: ["17491"] },
+      { nombre: "El Port de la Selva", cps: ["17489"] },
+      { nombre: "Sant Pere Pescador", cps: ["17470"] },
+    ],
+  },
+  {
+    id: "garrotxa",
+    nombre: "La Garrotxa",
+    provincia: "Girona",
+    municipios: [
+      { nombre: "Olot", cps: ["17800"] },
+      { nombre: "Sant Joan les Fonts", cps: ["17857"] },
+      { nombre: "La Vall d'en Bas", cps: ["17176"] },
+      { nombre: "Besalú", cps: ["17850"] },
+      { nombre: "Les Preses", cps: ["17178"] },
+      { nombre: "Santa Pau", cps: ["17811"] },
+      { nombre: "Castellfollit de la Roca", cps: ["17856"] },
+    ],
+  },
+  {
+    id: "pla_de_lestany",
+    nombre: "Pla de l'Estany",
+    provincia: "Girona",
+    municipios: [
+      { nombre: "Banyoles", cps: ["17820"] },
+      { nombre: "Porqueres", cps: ["17834"] },
+      { nombre: "Cornellà del Terri", cps: ["17844"] },
+      { nombre: "Serinyà", cps: ["17852"] },
+      { nombre: "Fontcoberta", cps: ["17833"] },
+    ],
+  },
+  {
+    id: "ripolles_cerdanya_gi",
+    nombre: "Ripollès i Cerdanya (Girona)",
+    provincia: "Girona",
+    municipios: [
+      { nombre: "Ripoll", cps: ["17500"] },
+      { nombre: "Puigcerdà", cps: ["17520"] },
+      { nombre: "Sant Joan de les Abadesses", cps: ["17860"] },
+      { nombre: "Campdevànol", cps: ["17530"] },
+      { nombre: "Camprodon", cps: ["17867"] },
+      { nombre: "Ribes de Freser", cps: ["17534"] },
+      { nombre: "Alp", cps: ["17538"] },
+      { nombre: "Llívia", cps: ["17527"] },
+      { nombre: "Bolvir", cps: ["17539"] },
+    ],
+  },
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // 3. PROVINCIA DE TARRAGONA (43xxx)
+  // ═══════════════════════════════════════════════════════════════════════════
+  {
+    id: "tarragones",
+    nombre: "Tarragonès",
+    provincia: "Tarragona",
+    municipios: [
+      { nombre: "Tarragona", cps: ["43001", "43002", "43003", "43004", "43005", "43006", "43007", "43008"] },
+      { nombre: "Salou", cps: ["43840"] },
+      { nombre: "Vila-seca", cps: ["43480", "43481"] },
+      { nombre: "Torredembarra", cps: ["43830"] },
+      { nombre: "Constantí", cps: ["43120"] },
+      { nombre: "Roda de Berà", cps: ["43883"] },
+      { nombre: "La Canonja", cps: ["43110"] },
+      { nombre: "Altafulla", cps: ["43893"] },
+      { nombre: "El Catllar", cps: ["43764"] },
+      { nombre: "Els Pallaresos", cps: ["43151"] },
+      { nombre: "Creixell", cps: ["43839"] },
+      { nombre: "El Morell", cps: ["43760"] },
+    ],
+  },
+  {
+    id: "baix_camp",
+    nombre: "Baix Camp",
+    provincia: "Tarragona",
+    municipios: [
+      { nombre: "Reus", cps: ["43201", "43202", "43203", "43204", "43205", "43206"] },
+      { nombre: "Cambrils", cps: ["43850"] },
+      { nombre: "Mont-roig del Camp", cps: ["43300", "43892"] },
+      { nombre: "Riudoms", cps: ["43330"] },
+      { nombre: "Vandellòs i l'Hospitalet de l'Infant", cps: ["43890", "43891"] },
+      { nombre: "La Selva del Camp", cps: ["43470"] },
+      { nombre: "Castellvell del Camp", cps: ["43392"] },
+      { nombre: "Les Borges del Camp", cps: ["43350"] },
+    ],
+  },
+  {
+    id: "baix_penedes",
+    nombre: "Baix Penedès",
+    provincia: "Tarragona",
+    municipios: [
+      { nombre: "El Vendrell", cps: ["43700", "43880"] },
+      { nombre: "Calafell", cps: ["43820", "43882"] },
+      { nombre: "Cunit", cps: ["43881"] },
+      { nombre: "L'Arboç", cps: ["43720"] },
+      { nombre: "Santa Oliva", cps: ["43710"] },
+      { nombre: "Albinyana", cps: ["43716"] },
+      { nombre: "Banyeres del Penedès", cps: ["43711"] },
+      { nombre: "La Bisbal del Penedès", cps: ["43717"] },
+      { nombre: "Llorenç del Penedès", cps: ["43712"] },
+      { nombre: "Bellvei", cps: ["43719"] },
+    ],
+  },
+  {
+    id: "alt_camp_conca",
+    nombre: "Alt Camp i Conca de Barberà",
+    provincia: "Tarragona",
+    municipios: [
+      { nombre: "Valls", cps: ["43800"] },
+      { nombre: "Montblanc", cps: ["43400"] },
+      { nombre: "Alcover", cps: ["43460"] },
+      { nombre: "L'Espluga de Francolí", cps: ["43440"] },
+      { nombre: "El Pla de Santa Maria", cps: ["43810"] },
+      { nombre: "Santa Coloma de Queralt", cps: ["43420"] },
+      { nombre: "Vallmoll", cps: ["43144"] },
+      { nombre: "Vila-rodona", cps: ["43814"] },
+    ],
+  },
+  {
+    id: "baix_ebre_montsia",
+    nombre: "Baix Ebre i Montsià",
+    provincia: "Tarragona",
+    municipios: [
+      { nombre: "Tortosa", cps: ["43500"] },
+      { nombre: "Amposta", cps: ["43870"] },
+      { nombre: "La Ràpita", cps: ["43540"] },
+      { nombre: "Deltebre", cps: ["43580"] },
+      { nombre: "Alcanar", cps: ["43530"] },
+      { nombre: "Roquetes", cps: ["43520"] },
+      { nombre: "L'Ametlla de Mar", cps: ["43860"] },
+      { nombre: "Ulldecona", cps: ["43550"] },
+      { nombre: "La Sénia", cps: ["43560"] },
+      { nombre: "L'Aldea", cps: ["43896"] },
+      { nombre: "Santa Bàrbara", cps: ["43570"] },
+      { nombre: "L'Ampolla", cps: ["43895"] },
+      { nombre: "Camarles", cps: ["43894"] },
+    ],
+  },
+  {
+    id: "ribera_priorat_terra_alta",
+    nombre: "Ribera d'Ebre, Priorat i Terra Alta",
+    provincia: "Tarragona",
+    municipios: [
+      { nombre: "Móra d'Ebre", cps: ["43740"] },
+      { nombre: "Flix", cps: ["43750"] },
+      { nombre: "Móra la Nova", cps: ["43770"] },
+      { nombre: "Gandesa", cps: ["43780"] },
+      { nombre: "Falset", cps: ["43730"] },
+      { nombre: "Batea", cps: ["43786"] },
+    ],
+  },
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // 4. PROVINCIA DE LLEIDA (25xxx)
+  // ═══════════════════════════════════════════════════════════════════════════
+  {
+    id: "segria",
+    nombre: "Segrià",
+    provincia: "Lleida",
+    municipios: [
+      { nombre: "Lleida", cps: ["25001", "25002", "25003", "25004", "25005", "25006", "25007", "25008"] },
+      { nombre: "Alcarràs", cps: ["25180"] },
+      { nombre: "Almacelles", cps: ["25100"] },
+      { nombre: "Alpicat", cps: ["25110"] },
+      { nombre: "Torrefarrera", cps: ["25123"] },
+      { nombre: "Rosselló", cps: ["25124"] },
+      { nombre: "Almenar", cps: ["25126"] },
+      { nombre: "Alguaire", cps: ["25125"] },
+      { nombre: "Aitona", cps: ["25182"] },
+      { nombre: "Seròs", cps: ["25183"] },
+      { nombre: "Corbins", cps: ["25137"] },
+      { nombre: "Torres de Segre", cps: ["25170"] },
+    ],
+  },
+  {
+    id: "noguera_urgell_pla",
+    nombre: "Noguera, Urgell i Pla d'Urgell",
+    provincia: "Lleida",
+    municipios: [
+      { nombre: "Tàrrega", cps: ["25300"] },
+      { nombre: "Balaguer", cps: ["25600"] },
+      { nombre: "Mollerussa", cps: ["25230"] },
+      { nombre: "Agramunt", cps: ["25310"] },
+      { nombre: "Bellpuig", cps: ["25250"] },
+      { nombre: "Artesa de Segre", cps: ["25730"] },
+      { nombre: "Linyola", cps: ["25240"] },
+      { nombre: "Ponts", cps: ["25740"] },
+      { nombre: "Vallfogona de Balaguer", cps: ["25680"] },
+      { nombre: "Bellvís", cps: ["25142"] },
+      { nombre: "Torregrossa", cps: ["25141"] },
+      { nombre: "Albesa", cps: ["25135"] },
+    ],
+  },
+  {
+    id: "segarra_garrigues_solsones",
+    nombre: "Segarra, Garrigues i Solsonès",
+    provincia: "Lleida",
+    municipios: [
+      { nombre: "Cervera", cps: ["25200"] },
+      { nombre: "Solsona", cps: ["25280"] },
+      { nombre: "Guissona", cps: ["25210"] },
+      { nombre: "Les Borges Blanques", cps: ["25400"] },
+      { nombre: "Juneda", cps: ["25430"] },
+      { nombre: "Arbeca", cps: ["25140"] },
+      { nombre: "Sant Guim de Freixenet", cps: ["25270"] },
+      { nombre: "Torà", cps: ["25750"] },
+    ],
+  },
+  {
+    id: "pirineu_lleida_aran",
+    nombre: "Pirineu de Lleida i Val d'Aran",
+    provincia: "Lleida",
+    municipios: [
+      { nombre: "La Seu d'Urgell", cps: ["25700"] },
+      { nombre: "Tremp", cps: ["25620"] },
+      { nombre: "Vielha e Mijaran", cps: ["25530"] },
+      { nombre: "La Pobla de Segur", cps: ["25500"] },
+      { nombre: "El Pont de Suert", cps: ["25520"] },
+      { nombre: "Sort", cps: ["25560"] },
+      { nombre: "Bellver de Cerdanya", cps: ["25720"] },
+      { nombre: "Oliana", cps: ["25790"] },
+      { nombre: "Naut Aran (Baqueira)", cps: ["25598"] },
+      { nombre: "Bossòst", cps: ["25550"] },
+    ],
+  },
 ];
 
-export const ALL_MUNICIPIOS_BARCELONA: MunicipioBcn[] = COMARCAS_BARCELONA.flatMap((c) =>
+export const COMARCAS_BARCELONA: ComarcaCat[] = [
+  ...CATALUNYA_COMARCAS,
+  ...EXTRA_SPAIN_COMARCAS,
+];
+
+export const PROVINCIAS_CATALUNYA = ["Barcelona", "Girona", "Tarragona", "Lleida"];
+
+export const PROVINCIAS_RESTO_ESPANA = Array.from(
+  new Set(EXTRA_SPAIN_COMARCAS.map((c) => c.provincia))
+);
+
+export const ALL_MUNICIPIOS_BARCELONA: MunicipioCat[] = COMARCAS_BARCELONA.flatMap((c) =>
   c.municipios.map((m) => ({
     nombre: m.nombre,
     comarca: c.nombre,
+    provincia: c.provincia,
     cps: m.cps,
   }))
 );

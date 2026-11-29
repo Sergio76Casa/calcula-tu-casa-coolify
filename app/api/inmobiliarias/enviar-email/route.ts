@@ -135,14 +135,26 @@ export async function POST(req: Request) {
       payload.scheduled_at = scheduledAt.trim();
     }
 
-    const res = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(payload),
-    });
+    let res: Response | null = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      res = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(payload),
+      });
+      if (res.status === 429) {
+        await new Promise((r) => setTimeout(r, 1100));
+        continue;
+      }
+      break;
+    }
+
+    if (!res) {
+      return NextResponse.json({ error: "No hubo respuesta de Resend" }, { status: 500 });
+    }
 
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {

@@ -5,6 +5,8 @@ import { pbClient } from "@/lib/pocketbase-client";
 import {
   COMARCAS_BARCELONA,
   ALL_MUNICIPIOS_BARCELONA,
+  PROVINCIAS_CATALUNYA,
+  PROVINCIAS_RESTO_ESPANA,
 } from "@/lib/barcelonaMunicipalities";
 
 export interface ProspectItem {
@@ -179,6 +181,7 @@ export default function ProspectsAdmin() {
   const [showAdd, setShowAdd] = useState(false);
   const [showBulk, setShowBulk] = useState(false);
   const [showAutoSearch, setShowAutoSearch] = useState(false);
+  const [autoProvincia, setAutoProvincia] = useState<string>("Barcelona");
   const [autoComarca, setAutoComarca] = useState("all");
   const [autoManualMode, setAutoManualMode] = useState(false);
   const [autoCiudad, setAutoCiudad] = useState("Rubí");
@@ -215,6 +218,10 @@ export default function ProspectsAdmin() {
   const [staggerMinutes, setStaggerMinutes] = useState(1);
   const [bulkEmailRunning, setBulkEmailRunning] = useState(false);
   const [bulkEmailResult, setBulkEmailResult] = useState<string | null>(null);
+  const [showScheduledList, setShowScheduledList] = useState(false);
+  const [scheduledEmails, setScheduledEmails] = useState<any[]>([]);
+  const [loadingScheduled, setLoadingScheduled] = useState(false);
+  const [cancellingScheduled, setCancellingScheduled] = useState(false);
   const [bulkText, setBulkText] = useState("");
   const [nombreAgencia, setNombreAgencia] = useState("");
   const [personaContacto, setPersonaContacto] = useState("");
@@ -512,11 +519,21 @@ export default function ProspectsAdmin() {
     runBatchQueue(queue);
   };
 
+  const comarcasFilteredByProv = useMemo(
+    () =>
+      autoProvincia === "all"
+        ? COMARCAS_BARCELONA
+        : autoProvincia === "catalunya"
+        ? COMARCAS_BARCELONA.filter((c) => PROVINCIAS_CATALUNYA.includes(c.provincia))
+        : COMARCAS_BARCELONA.filter((c) => c.provincia === autoProvincia),
+    [autoProvincia]
+  );
+
   const handleBatchComarca = () => {
     const comarcasPool =
       autoComarca === "all"
-        ? COMARCAS_BARCELONA
-        : COMARCAS_BARCELONA.filter((c) => c.id === autoComarca);
+        ? comarcasFilteredByProv
+        : comarcasFilteredByProv.filter((c) => c.id === autoComarca);
     const queue: { ciudad: string; cp: string }[] = [];
     for (const c of comarcasPool) {
       for (const m of c.municipios) {
@@ -821,6 +838,11 @@ export default function ProspectsAdmin() {
       } catch {
         errCount++;
       }
+
+      // Pausa de 550ms para respetar el límite de 2 peticiones/seg de Resend y evitar errores 429
+      if (i < selectedProspects.length - 1) {
+        await new Promise((r) => setTimeout(r, 550));
+      }
     }
 
     await fetchProspects();
@@ -836,9 +858,72 @@ export default function ProspectsAdmin() {
       : "enviados";
     setBulkEmailResult(
       `✅ ${okCount} correos ${timeLabel} correctamente${
-        errCount > 0 ? ` (${errCount} con error)` : ""
+        errCount > 0 ? ` (${errCount} con error por límite diario del plan gratuito de Resend)` : ""
       }. Puedes apagar el ordenador: Resend los entrega automáticamente en la hora programada.`
     );
+  };
+
+  const fetchScheduledEmails = async () => {
+    setLoadingScheduled(true);
+    try {
+      const res = await fetch("/api/inmobiliarias/programados");
+      const data = await res.json();
+      if (res.ok) {
+        setScheduledEmails(data.items || []);
+      }
+    } catch (e) {
+      console.error("Error consultando programados:", e);
+    } finally {
+      setLoadingScheduled(false);
+    }
+  };
+
+  const handleCancelOneScheduled = async (emailId: string, toEmail: string) => {
+    try {
+      const res = await fetch("/api/inmobiliarias/programados", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "cancel_one", emailId, toEmail }),
+      });
+      if (res.ok) {
+        setScheduledEmails((prev) => prev.filter((item) => item.id !== emailId));
+        await fetchProspects();
+      } else {
+        const d = await res.json();
+        alert(d.error || "No se pudo cancelar.");
+      }
+    } catch (e: any) {
+      alert("Error: " + e.message);
+    }
+  };
+
+  const handleCancelAllScheduled = async () => {
+    if (
+      !confirm(
+        "¿Cancelar TODOS los correos que están programados pendientes de salir en Resend y devolver esas inmobiliarias a estado 'Pendiente'?"
+      )
+    ) {
+      return;
+    }
+    setCancellingScheduled(true);
+    try {
+      const res = await fetch("/api/inmobiliarias/programados", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "cancel_all" }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Error al cancelar");
+      setScheduledEmails([]);
+      setBulkEmailResult(
+        `🛑 Se han cancelado ${data.cancelled} correos programados en Resend y las agencias han vuelto a estado 'Pendiente'.`
+      );
+      await fetchProspects();
+    } catch (e: any) {
+      alert("Error al cancelar programados: " + e.message);
+    } finally {
+      setCancellingScheduled(false);
+    }
   };
 
   return (
@@ -1094,51 +1179,96 @@ export default function ProspectsAdmin() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <p className="text-xs font-bold text-blue-200">
-                    🤖 Buscador Automático de Inmobiliarias (Flujo A integrado · Comarcas de Barcelona)
+                    🤖 Buscador Automático de Inmobiliarias (Toda España · 52 Provincias)
                   </p>
                   <p className="text-[11px] text-slate-400">
-                    Selecciona Municipio y Código Postal (`✅` ya buscados · `⭕` pendientes). Al terminar un CP salta automáticamente al siguiente pendiente.
+                    Selecciona Provincia, Comarca/Zona, Municipio y Código Postal (`✅` ya buscados · `⭕` pendientes).
                   </p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   {!autoManualMode && (
-                    <select
-                      value={autoComarca}
-                      onChange={(e) => {
-                        const cId = e.target.value;
-                        setAutoComarca(cId);
-                        const pool =
-                          cId === "all"
-                            ? ALL_MUNICIPIOS_BARCELONA
-                            : COMARCAS_BARCELONA.find((c) => c.id === cId)?.municipios || [];
-                        if (pool.length > 0) {
-                          const firstWithPending = pool.find((m) =>
-                            m.cps.some((cp) => !cpCounts[cp])
+                    <>
+                      <select
+                        value={autoProvincia}
+                        onChange={(e) => {
+                          const prov = e.target.value;
+                          setAutoProvincia(prov);
+                          setAutoComarca("all");
+                          const poolComarcas =
+                            prov === "all"
+                              ? COMARCAS_BARCELONA
+                              : prov === "catalunya"
+                              ? COMARCAS_BARCELONA.filter((c) =>
+                                  PROVINCIAS_CATALUNYA.includes(c.provincia)
+                                )
+                              : COMARCAS_BARCELONA.filter((c) => c.provincia === prov);
+                          const munis = poolComarcas.flatMap((c) => c.municipios);
+                          if (munis.length > 0) {
+                            const firstWithPending = munis.find((m) =>
+                              m.cps.some((cp) => !isCpDone(cp))
+                            );
+                            handleSelectMunicipio((firstWithPending || munis[0]).nombre);
+                          }
+                        }}
+                        className="px-2.5 py-1 bg-slate-950 border border-emerald-400/30 rounded-lg text-[11px] text-emerald-200 font-semibold outline-none"
+                      >
+                        <optgroup label="── CATALUNYA (4 PROVINCIAS) ──">
+                          <option value="Barcelona">🏛️ Barcelona (08xxx)</option>
+                          <option value="Girona">🏛️ Girona (17xxx)</option>
+                          <option value="Tarragona">🏛️ Tarragona (43xxx)</option>
+                          <option value="Lleida">🏛️ Lleida (25xxx)</option>
+                          <option value="catalunya">🌍 Toda Catalunya (4 provincias)</option>
+                        </optgroup>
+                        <optgroup label="── RESTO DE ESPAÑA (48 PROVINCIAS) ──">
+                          {PROVINCIAS_RESTO_ESPANA.map((p) => (
+                            <option key={p} value={p}>
+                              🏛️ {p}
+                            </option>
+                          ))}
+                          <option value="all">🇪🇸 Toda España (52 provincias)</option>
+                        </optgroup>
+                      </select>
+
+                      <select
+                        value={autoComarca}
+                        onChange={(e) => {
+                          const cId = e.target.value;
+                          setAutoComarca(cId);
+                          const pool =
+                            cId === "all"
+                              ? comarcasFilteredByProv.flatMap((c) => c.municipios)
+                              : comarcasFilteredByProv.find((c) => c.id === cId)?.municipios || [];
+                          if (pool.length > 0) {
+                            const firstWithPending = pool.find((m) =>
+                              m.cps.some((cp) => !isCpDone(cp))
+                            );
+                            handleSelectMunicipio((firstWithPending || pool[0]).nombre);
+                          }
+                        }}
+                        className="px-2.5 py-1 bg-slate-950 border border-blue-400/30 rounded-lg text-[11px] text-blue-200 outline-none"
+                      >
+                        <option value="all">
+                          📍 Todas las comarcas ({comarcasFilteredByProv.length})
+                        </option>
+                        {comarcasFilteredByProv.map((c) => {
+                          const doneMunis = c.municipios.filter((m) =>
+                            m.cps.every((cp) => isCpDone(cp))
+                          ).length;
+                          return (
+                            <option key={c.id} value={c.id}>
+                              {c.nombre} ({doneMunis}/{c.municipios.length} completados)
+                            </option>
                           );
-                          handleSelectMunicipio((firstWithPending || pool[0]).nombre);
-                        }
-                      }}
-                      className="px-2.5 py-1 bg-slate-950 border border-blue-400/30 rounded-lg text-[11px] text-blue-200 outline-none"
-                    >
-                      <option value="all">📍 Todas las comarcas de Barcelona (12)</option>
-                      {COMARCAS_BARCELONA.map((c) => {
-                        const doneMunis = c.municipios.filter((m) =>
-                          m.cps.every((cp) => isCpDone(cp))
-                        ).length;
-                        return (
-                          <option key={c.id} value={c.id}>
-                            {c.nombre} ({doneMunis}/{c.municipios.length} completados)
-                          </option>
-                        );
-                      })}
-                    </select>
+                        })}
+                      </select>
+                    </>
                   )}
                   <button
                     type="button"
                     onClick={() => setAutoManualMode(!autoManualMode)}
                     className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-white/10 text-[11px] text-slate-300 cursor-pointer"
                   >
-                    {autoManualMode ? "📋 Volver a lista Barcelona" : "✍️ Otra ciudad manual"}
+                    {autoManualMode ? "📋 Volver a lista Catalunya" : "✍️ Otra ciudad manual"}
                   </button>
                 </div>
               </div>
@@ -1180,12 +1310,12 @@ export default function ProspectsAdmin() {
                       className="px-3 py-2 bg-slate-950 border border-white/10 rounded-lg text-xs text-white outline-none focus:border-blue-400"
                     >
                       {(autoComarca === "all"
-                        ? COMARCAS_BARCELONA
-                        : COMARCAS_BARCELONA.filter((c) => c.id === autoComarca)
+                        ? comarcasFilteredByProv
+                        : comarcasFilteredByProv.filter((c) => c.id === autoComarca)
                       ).map((comarca) => (
                         <optgroup
                           key={comarca.id}
-                          label={`── ${comarca.nombre.toUpperCase()} ──`}
+                          label={`── ${comarca.nombre.toUpperCase()} (${comarca.provincia}) ──`}
                         >
                           {comarca.municipios.map((m) => {
                             const searchedCps = m.cps.filter((cp) => isCpDone(cp)).length;
@@ -1261,8 +1391,12 @@ export default function ProspectsAdmin() {
                       >
                         🔥 Auto-Rastrear pendientes de{" "}
                         {autoComarca === "all"
-                          ? "Todas las Comarcas"
-                          : COMARCAS_BARCELONA.find((c) => c.id === autoComarca)?.nombre}
+                          ? autoProvincia === "all"
+                            ? "Toda España"
+                            : autoProvincia === "catalunya"
+                            ? "Toda Catalunya"
+                            : `Prov. ${autoProvincia}`
+                          : comarcasFilteredByProv.find((c) => c.id === autoComarca)?.nombre}
                       </button>
                     </div>
 
@@ -1456,6 +1590,17 @@ export default function ProspectsAdmin() {
                 }
                 )
               </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !showScheduledList;
+                  setShowScheduledList(next);
+                  if (next) fetchScheduledEmails();
+                }}
+                className="px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-400/30 cursor-pointer font-semibold"
+              >
+                🕒 Ver / Cancelar Correos Programados
+              </button>
               {selectedProspects.length > 0 && (
                 <>
                   <span className="text-emerald-300 font-bold">
@@ -1631,9 +1776,102 @@ export default function ProspectsAdmin() {
           )}
 
           {bulkEmailResult && (
-            <p className="text-xs text-emerald-300 bg-emerald-500/10 border border-emerald-400/30 rounded-xl px-4 py-2.5">
-              {bulkEmailResult}
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-emerald-300 bg-emerald-500/10 border border-emerald-400/30 rounded-xl px-4 py-2.5">
+              <span>{bulkEmailResult}</span>
+              <button
+                type="button"
+                disabled={cancellingScheduled}
+                onClick={handleCancelAllScheduled}
+                className="px-3 py-1 rounded-lg bg-red-500 hover:bg-red-400 disabled:opacity-50 text-white font-bold text-xs cursor-pointer"
+              >
+                {cancellingScheduled
+                  ? "⏳ Cancelando en Resend..."
+                  : "🛑 Cancelar programación"}
+              </button>
+            </div>
+          )}
+
+          {/* Panel de Correos Programados en Resend (con cancelación individual o total) */}
+          {showScheduledList && (
+            <div className="bg-slate-950/90 border border-amber-400/30 rounded-2xl p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-2.5">
+                <div>
+                  <h3 className="text-xs font-bold text-amber-300">
+                    🕒 Correos Programados en Resend pendientes de envío ({scheduledEmails.length})
+                  </h3>
+                  <p className="text-[11px] text-slate-400">
+                    Puedes cancelar cualquier correo individual o cancelar todo el lote antes de que llegue la hora de envío.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={fetchScheduledEmails}
+                    className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] cursor-pointer"
+                  >
+                    🔄 Actualizar
+                  </button>
+                  {scheduledEmails.length > 0 && (
+                    <button
+                      type="button"
+                      disabled={cancellingScheduled}
+                      onClick={handleCancelAllScheduled}
+                      className="px-3 py-1 rounded-lg bg-red-500 hover:bg-red-400 disabled:opacity-50 text-white font-bold text-[11px] cursor-pointer"
+                    >
+                      {cancellingScheduled
+                        ? "⏳ Cancelando todos..."
+                        : `🛑 Cancelar TODOS (${scheduledEmails.length})`}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setShowScheduledList(false)}
+                    className="text-slate-400 hover:text-white text-xs px-1.5 cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+
+              {loadingScheduled ? (
+                <p className="text-xs text-slate-400 py-3 text-center">
+                  Consultando correos programados en Resend...
+                </p>
+              ) : scheduledEmails.length === 0 ? (
+                <p className="text-xs text-slate-500 py-3 text-center">
+                  No hay ningún correo programado pendiente de envío en este momento.
+                </p>
+              ) : (
+                <div className="max-h-60 overflow-y-auto divide-y divide-white/5 text-xs">
+                  {scheduledEmails.map((item) => {
+                    const recipient = Array.isArray(item.to) ? item.to[0] : item.to;
+                    return (
+                      <div
+                        key={item.id}
+                        className="py-2 flex flex-wrap items-center justify-between gap-2"
+                      >
+                        <div>
+                          <span className="font-bold text-white">{recipient}</span>
+                          <span className="text-slate-400 ml-2">{item.subject}</span>
+                        </div>
+                        <div className="flex items-center gap-3">
+                          <span className="text-[11px] text-amber-300 font-mono">
+                            🕒 {item.scheduled_at ? new Date(item.scheduled_at).toLocaleString("es-ES") : "Programado"}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleCancelOneScheduled(item.id, recipient)}
+                            className="px-2 py-0.5 rounded bg-red-500/20 hover:bg-red-500/30 border border-red-400/30 text-red-300 text-[11px] font-semibold cursor-pointer"
+                          >
+                            ❌ Cancelar
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           )}
 
           {/* Tabla */}
