@@ -98,7 +98,7 @@ function buildCorporateHtml(text: string, lang: string = "es"): string {
 export async function POST(req: Request) {
   try {
     const body = await req.json();
-    const { prospectId, to, subject, text, lang = "es" } = body;
+    const { prospectId, to, subject, text, lang = "es", scheduledAt } = body;
 
     if (!to || !subject || !text) {
       return NextResponse.json(
@@ -123,20 +123,25 @@ export async function POST(req: Request) {
     const replyTo = process.env.EMAIL_REPLY_TO || "info@thelusacia.com";
     const html = buildCorporateHtml(text, lang);
 
+    const payload: Record<string, any> = {
+      from,
+      to: [to.trim()],
+      reply_to: replyTo,
+      subject,
+      text,
+      html,
+    };
+    if (scheduledAt && typeof scheduledAt === "string" && scheduledAt.trim()) {
+      payload.scheduled_at = scheduledAt.trim();
+    }
+
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: {
         Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({
-        from,
-        to: [to.trim()],
-        reply_to: replyTo,
-        subject,
-        text,
-        html,
-      }),
+      body: JSON.stringify(payload),
     });
 
     const data = await res.json().catch(() => ({}));

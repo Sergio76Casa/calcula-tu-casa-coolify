@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { pbClient } from "@/lib/pocketbase-client";
 import {
   COMARCAS_BARCELONA,
@@ -185,6 +185,16 @@ export default function ProspectsAdmin() {
   const [autoCp, setAutoCp] = useState("08191");
   const [autoSearching, setAutoSearching] = useState(false);
   const [autoResultMsg, setAutoResultMsg] = useState<string | null>(null);
+  const [visitedCps, setVisitedCps] = useState<Record<string, boolean>>({});
+  const [batchRunning, setBatchRunning] = useState(false);
+  const [batchStatus, setBatchStatus] = useState<{
+    current: number;
+    total: number;
+    label: string;
+    inserted: number;
+    found: number;
+  } | null>(null);
+  const stopBatchRef = useRef(false);
   const [sendingEmailId, setSendingEmailId] = useState<string | null>(null);
   const [sentEmailIds, setSentEmailIds] = useState<Record<string, boolean>>({});
   const [showCompose, setShowCompose] = useState(false);
@@ -198,6 +208,13 @@ export default function ProspectsAdmin() {
   const [composeMsg, setComposeMsg] = useState<string | null>(null);
   const [editingEmailId, setEditingEmailId] = useState<string | null>(null);
   const [editingEmailVal, setEditingEmailVal] = useState("");
+  const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({});
+  const [showScheduleModal, setShowScheduleModal] = useState(false);
+  const [scheduleMode, setScheduleMode] = useState<"now" | "tomorrow_8" | "tomorrow_10" | "afternoon_16" | "custom">("tomorrow_8");
+  const [customDateTime, setCustomDateTime] = useState("");
+  const [staggerMinutes, setStaggerMinutes] = useState(1);
+  const [bulkEmailRunning, setBulkEmailRunning] = useState(false);
+  const [bulkEmailResult, setBulkEmailResult] = useState<string | null>(null);
   const [bulkText, setBulkText] = useState("");
   const [nombreAgencia, setNombreAgencia] = useState("");
   const [personaContacto, setPersonaContacto] = useState("");
@@ -224,7 +241,22 @@ export default function ProspectsAdmin() {
 
   useEffect(() => {
     fetchProspects();
+    try {
+      const saved = localStorage.getItem("visited_agency_cps");
+      if (saved) setVisitedCps(JSON.parse(saved));
+    } catch {}
   }, [fetchProspects]);
+
+  const markCpVisited = useCallback((cp: string) => {
+    if (!cp) return;
+    setVisitedCps((prev) => {
+      const next = { ...prev, [cp]: true };
+      try {
+        localStorage.setItem("visited_agency_cps", JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  }, []);
 
   const pendingCount = useMemo(
     () => prospects.filter((p) => (p.estado || "pendiente") === "pendiente").length,
@@ -241,6 +273,11 @@ export default function ProspectsAdmin() {
     return map;
   }, [prospects]);
 
+  const isCpDone = useCallback(
+    (cp: string) => (cpCounts[cp] || 0) > 0 || !!visitedCps[cp],
+    [cpCounts, visitedCps]
+  );
+
   const selectedMunicipioObj = useMemo(
     () => ALL_MUNICIPIOS_BARCELONA.find((m) => m.nombre === autoCiudad) || null,
     [autoCiudad]
@@ -251,13 +288,15 @@ export default function ProspectsAdmin() {
       setAutoCiudad(nombreMuni);
       const found = ALL_MUNICIPIOS_BARCELONA.find((m) => m.nombre === nombreMuni);
       if (found && found.cps.length > 0) {
-        const firstPending = found.cps.find((cp) => !currentCpCounts[cp]);
+        const firstPending = found.cps.find(
+          (cp) => !currentCpCounts[cp] && !visitedCps[cp]
+        );
         setAutoCp(firstPending || found.cps[0]);
       } else {
         setAutoCp("");
       }
     },
-    [cpCounts]
+    [cpCounts, visitedCps]
   );
 
   const filtered = useMemo(() => {
@@ -357,6 +396,7 @@ export default function ProspectsAdmin() {
       if (!res.ok) {
         throw new Error(data.error || "Error al buscar agencias");
       }
+      if (autoCp.trim()) markCpVisited(autoCp.trim());
       setAutoResultMsg(
         `✅ Encontradas ${data.found} agencias verificadas en ${[autoCiudad, autoCp].filter(Boolean).join(" ")}: ${data.inserted} nuevas guardadas, ${data.skipped} duplicadas omitidas.`
       );
@@ -373,7 +413,9 @@ export default function ProspectsAdmin() {
           if (cp) nextCounts[cp] = (nextCounts[cp] || 0) + 1;
         }
         if (autoCp) nextCounts[autoCp] = (nextCounts[autoCp] || 0) + 1;
-        const nextPending = selectedMunicipioObj.cps.find((cp) => !nextCounts[cp]);
+        const nextPending = selectedMunicipioObj.cps.find(
+          (cp) => !nextCounts[cp] && !visitedCps[cp] && cp !== autoCp
+        );
         if (nextPending) {
           setAutoCp(nextPending);
         }
@@ -383,6 +425,109 @@ export default function ProspectsAdmin() {
     } finally {
       setAutoSearching(false);
     }
+  };
+
+  const runBatchQueue = async (queue: { ciudad: string; cp: string }[]) => {
+    if (queue.length === 0) {
+      setAutoResultMsg("✅ Todos los códigos postales seleccionados ya están rastreados.");
+      return;
+    }
+    stopBatchRef.current = false;
+    setBatchRunning(true);
+    setAutoSearching(true);
+    setAutoResultMsg(null);
+
+    let accInserted = 0;
+    let accFound = 0;
+
+    for (let i = 0; i < queue.length; i++) {
+      if (stopBatchRef.current) break;
+      const item = queue[i];
+      setAutoCiudad(item.ciudad);
+      setAutoCp(item.cp);
+      setBatchStatus({
+        current: i + 1,
+        total: queue.length,
+        label: `${item.ciudad} (${item.cp})`,
+        inserted: accInserted,
+        found: accFound,
+      });
+
+      try {
+        const res = await fetch("/api/inmobiliarias/buscar", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ciudad: item.ciudad,
+            codigo_postal: item.cp,
+          }),
+        });
+        const data = await res.json();
+        if (res.ok) {
+          accInserted += data.inserted || 0;
+          accFound += data.found || 0;
+          markCpVisited(item.cp);
+          setBatchStatus({
+            current: i + 1,
+            total: queue.length,
+            label: `${item.ciudad} (${item.cp})`,
+            inserted: accInserted,
+            found: accFound,
+          });
+          const updatedList = await pbClient
+            .collection("prospectos_inmobiliarias")
+            .getFullList<ProspectItem>({ sort: "-created" });
+          setProspects(updatedList);
+        }
+      } catch (e) {
+        console.error("Batch error on", item, e);
+      }
+
+      if (i < queue.length - 1 && !stopBatchRef.current) {
+        await new Promise((r) => setTimeout(r, 1500));
+      }
+    }
+
+    setBatchRunning(false);
+    setAutoSearching(false);
+    setAutoResultMsg(
+      stopBatchRef.current
+        ? `⏸️ Rastreo automático pausado. Se han guardado +${accInserted} nuevas inmobiliarias (${accFound} verificadas).`
+        : `🎉 Rastreo automático completado (${queue.length} CPs): +${accInserted} nuevas inmobiliarias guardadas (${accFound} verificadas).`
+    );
+  };
+
+  const handleBatchMunicipio = () => {
+    if (!selectedMunicipioObj) return;
+    const pending = selectedMunicipioObj.cps
+      .filter((cp) => !isCpDone(cp))
+      .map((cp) => ({ ciudad: selectedMunicipioObj.nombre, cp }));
+    const queue =
+      pending.length > 0
+        ? pending
+        : selectedMunicipioObj.cps.map((cp) => ({
+            ciudad: selectedMunicipioObj.nombre,
+            cp,
+          }));
+    runBatchQueue(queue);
+  };
+
+  const handleBatchComarca = () => {
+    const comarcasPool =
+      autoComarca === "all"
+        ? COMARCAS_BARCELONA
+        : COMARCAS_BARCELONA.filter((c) => c.id === autoComarca);
+    const queue: { ciudad: string; cp: string }[] = [];
+    for (const c of comarcasPool) {
+      for (const m of c.municipios) {
+        for (const cp of m.cps) {
+          if (!isCpDone(cp)) {
+            queue.push({ ciudad: m.nombre, cp });
+          }
+        }
+      }
+    }
+    runBatchQueue(queue);
   };
 
   const handleStatusChange = async (
@@ -556,6 +701,144 @@ export default function ProspectsAdmin() {
     } catch (err: any) {
       alert("Error al guardar email: " + err.message);
     }
+  };
+
+  const selectedProspects = useMemo(
+    () => prospects.filter((p) => selectedIds[p.id] && !!(p.email || "").trim()),
+    [prospects, selectedIds]
+  );
+
+  const filteredWithEmail = useMemo(
+    () => filtered.filter((p) => !!(p.email || "").trim()),
+    [filtered]
+  );
+
+  const allFilteredSelected =
+    filteredWithEmail.length > 0 &&
+    filteredWithEmail.every((p) => !!selectedIds[p.id]);
+
+  const toggleSelectAllFiltered = () => {
+    if (allFilteredSelected) {
+      setSelectedIds((prev) => {
+        const next = { ...prev };
+        for (const p of filteredWithEmail) delete next[p.id];
+        return next;
+      });
+    } else {
+      setSelectedIds((prev) => {
+        const next = { ...prev };
+        for (const p of filteredWithEmail) next[p.id] = true;
+        return next;
+      });
+    }
+  };
+
+  const selectPendingWithEmail = () => {
+    const next: Record<string, boolean> = {};
+    for (const p of filteredWithEmail) {
+      if ((p.estado || "pendiente") === "pendiente") {
+        next[p.id] = true;
+      }
+    }
+    setSelectedIds(next);
+  };
+
+  const computeBaseScheduleDate = (): Date | null => {
+    const now = new Date();
+    if (scheduleMode === "now") return null;
+    if (scheduleMode === "tomorrow_8") {
+      const d = new Date(now);
+      d.setDate(d.getDate() + 1);
+      d.setHours(8, 0, 0, 0);
+      return d;
+    }
+    if (scheduleMode === "tomorrow_10") {
+      const d = new Date(now);
+      d.setDate(d.getDate() + 1);
+      d.setHours(10, 0, 0, 0);
+      return d;
+    }
+    if (scheduleMode === "afternoon_16") {
+      const d = new Date(now);
+      if (d.getHours() >= 16) d.setDate(d.getDate() + 1);
+      d.setHours(16, 0, 0, 0);
+      return d;
+    }
+    if (scheduleMode === "custom" && customDateTime) {
+      const d = new Date(customDateTime);
+      if (!isNaN(d.getTime())) return d;
+    }
+    return null;
+  };
+
+  const handleBulkSendOrSchedule = async () => {
+    if (selectedProspects.length === 0) return;
+    const baseDate = computeBaseScheduleDate();
+    if (scheduleMode === "custom" && (!baseDate || baseDate.getTime() <= Date.now())) {
+      alert("Selecciona una fecha y hora futura válida.");
+      return;
+    }
+
+    setBulkEmailRunning(true);
+    setBulkEmailResult(null);
+
+    let okCount = 0;
+    let errCount = 0;
+
+    for (let i = 0; i < selectedProspects.length; i++) {
+      const p = selectedProspects[i];
+      const msg = buildMessage(template, msgLang, p);
+      let scheduledIso: string | undefined;
+
+      if (baseDate) {
+        const itemDate = new Date(baseDate.getTime() + i * staggerMinutes * 60000);
+        scheduledIso = itemDate.toISOString();
+      } else if (i > 0 && staggerMinutes > 0) {
+        // Incluso en "Enviar ahora" con >1 correo, escalonar en Resend para proteger reputación anti-spam
+        const itemDate = new Date(Date.now() + i * staggerMinutes * 60000);
+        scheduledIso = itemDate.toISOString();
+      }
+
+      try {
+        const res = await fetch("/api/inmobiliarias/enviar-email", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            prospectId: p.id,
+            to: p.email,
+            subject: msg.subject,
+            text: msg.body,
+            lang: msgLang,
+            scheduledAt: scheduledIso,
+          }),
+        });
+        if (res.ok) {
+          okCount++;
+          setSentEmailIds((prev) => ({ ...prev, [p.id]: true }));
+        } else {
+          errCount++;
+        }
+      } catch {
+        errCount++;
+      }
+    }
+
+    await fetchProspects();
+    setBulkEmailRunning(false);
+    setSelectedIds({});
+    const timeLabel = baseDate
+      ? `programados a partir del ${baseDate.toLocaleString("es-ES", {
+          day: "2-digit",
+          month: "2-digit",
+          hour: "2-digit",
+          minute: "2-digit",
+        })}`
+      : "enviados";
+    setBulkEmailResult(
+      `✅ ${okCount} correos ${timeLabel} correctamente${
+        errCount > 0 ? ` (${errCount} con error)` : ""
+      }. Puedes apagar el ordenador: Resend los entrega automáticamente en la hora programada.`
+    );
   };
 
   return (
@@ -840,7 +1123,7 @@ export default function ProspectsAdmin() {
                       <option value="all">📍 Todas las comarcas de Barcelona (12)</option>
                       {COMARCAS_BARCELONA.map((c) => {
                         const doneMunis = c.municipios.filter((m) =>
-                          m.cps.every((cp) => (cpCounts[cp] || 0) > 0)
+                          m.cps.every((cp) => isCpDone(cp))
                         ).length;
                         return (
                           <option key={c.id} value={c.id}>
@@ -905,7 +1188,7 @@ export default function ProspectsAdmin() {
                           label={`── ${comarca.nombre.toUpperCase()} ──`}
                         >
                           {comarca.municipios.map((m) => {
-                            const searchedCps = m.cps.filter((cp) => (cpCounts[cp] || 0) > 0).length;
+                            const searchedCps = m.cps.filter((cp) => isCpDone(cp)).length;
                             const totalAg = m.cps.reduce((acc, cp) => acc + (cpCounts[cp] || 0), 0);
                             const icon =
                               searchedCps === m.cps.length
@@ -916,7 +1199,7 @@ export default function ProspectsAdmin() {
                             return (
                               <option key={m.nombre} value={m.nombre}>
                                 {icon} {m.nombre} ({searchedCps}/{m.cps.length} CPs
-                                {totalAg > 0 ? ` · ${totalAg} ag.` : " · Pendiente"})
+                                {totalAg > 0 ? ` · ${totalAg} ag.` : searchedCps > 0 ? " · 0 ag." : " · Pendiente"})
                               </option>
                             );
                           })}
@@ -932,9 +1215,10 @@ export default function ProspectsAdmin() {
                     >
                       {(selectedMunicipioObj?.cps || []).map((cp) => {
                         const count = cpCounts[cp] || 0;
+                        const done = isCpDone(cp);
                         return (
                           <option key={cp} value={cp}>
-                            {count > 0
+                            {done
                               ? `✅ ${cp} — Ya buscado (${count} agencias)`
                               : `⭕ ${cp} — Pendiente de buscar`}
                           </option>
@@ -956,6 +1240,68 @@ export default function ProspectsAdmin() {
                     </button>
                   </div>
 
+                  {/* Botones de Rastreo Automático por Lote (Municipio completo o Comarca completa) */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/10">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {selectedMunicipioObj && selectedMunicipioObj.cps.length > 1 && (
+                        <button
+                          type="button"
+                          disabled={autoSearching || batchRunning}
+                          onClick={handleBatchMunicipio}
+                          className="px-3 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 disabled:opacity-40 border border-emerald-400/40 text-emerald-200 font-bold text-xs cursor-pointer transition-colors"
+                        >
+                          ⚡ Auto-Rastrear todo {selectedMunicipioObj.nombre} ({selectedMunicipioObj.cps.filter((cp) => !isCpDone(cp)).length || selectedMunicipioObj.cps.length} CPs)
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={autoSearching || batchRunning}
+                        onClick={handleBatchComarca}
+                        className="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 disabled:opacity-40 border border-amber-400/40 text-amber-200 font-bold text-xs cursor-pointer transition-colors"
+                      >
+                        🔥 Auto-Rastrear pendientes de{" "}
+                        {autoComarca === "all"
+                          ? "Todas las Comarcas"
+                          : COMARCAS_BARCELONA.find((c) => c.id === autoComarca)?.nombre}
+                      </button>
+                    </div>
+
+                    {batchRunning && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          stopBatchRef.current = true;
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-red-500 hover:bg-red-400 text-white font-bold text-xs cursor-pointer"
+                      >
+                        ⏹️ Detener / Pausar
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Barra de progreso en vivo del rastreo automático */}
+                  {batchRunning && batchStatus && (
+                    <div className="bg-slate-950/90 border border-blue-400/40 rounded-xl p-3 space-y-2">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="text-blue-200 font-bold">
+                          ⏳ Rastreando {batchStatus.current} de {batchStatus.total}:{" "}
+                          <span className="text-white">{batchStatus.label}</span>
+                        </span>
+                        <span className="text-emerald-300 font-semibold">
+                          +{batchStatus.inserted} nuevas agencias guardadas ({batchStatus.found} verificadas)
+                        </span>
+                      </div>
+                      <div className="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-gradient-to-r from-blue-500 to-emerald-400 transition-all duration-300"
+                          style={{
+                            width: `${Math.round((batchStatus.current / batchStatus.total) * 100)}%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  )}
+
                   {/* Píldoras visuales de CPs del municipio seleccionado */}
                   {selectedMunicipioObj && selectedMunicipioObj.cps.length > 0 && (
                     <div className="flex flex-wrap items-center gap-1.5 pt-1">
@@ -964,6 +1310,7 @@ export default function ProspectsAdmin() {
                       </span>
                       {selectedMunicipioObj.cps.map((cp) => {
                         const count = cpCounts[cp] || 0;
+                        const done = isCpDone(cp);
                         const active = autoCp === cp;
                         return (
                           <button
@@ -975,12 +1322,12 @@ export default function ProspectsAdmin() {
                                 ? "ring-2 ring-blue-400 "
                                 : ""
                             }${
-                              count > 0
+                              done
                                 ? "bg-emerald-500/15 text-emerald-300 border-emerald-400/30"
                                 : "bg-slate-900 text-slate-400 border-white/10 hover:text-white"
                             }`}
                           >
-                            {count > 0 ? `✅ ${cp} (${count})` : `⭕ ${cp}`}
+                            {done ? `✅ ${cp} (${count})` : `⭕ ${cp}`}
                           </button>
                         );
                       })}
@@ -1093,6 +1440,202 @@ export default function ProspectsAdmin() {
             </div>
           )}
 
+          {/* Barra de Selección Masiva y Programación de Envío (Estilo Gmail) */}
+          <div className="bg-slate-950/80 border border-white/10 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <button
+                type="button"
+                onClick={selectPendingWithEmail}
+                className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-white/10 cursor-pointer font-semibold"
+              >
+                ☑️ Seleccionar pendientes con email (
+                {
+                  filteredWithEmail.filter(
+                    (p) => (p.estado || "pendiente") === "pendiente"
+                  ).length
+                }
+                )
+              </button>
+              {selectedProspects.length > 0 && (
+                <>
+                  <span className="text-emerald-300 font-bold">
+                    {selectedProspects.length} agencias seleccionadas
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedIds({})}
+                    className="text-slate-400 hover:text-white underline text-[11px] cursor-pointer"
+                  >
+                    Limpiar selección
+                  </button>
+                </>
+              )}
+            </div>
+
+            {selectedProspects.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setShowScheduleModal(!showScheduleModal);
+                  setBulkEmailResult(null);
+                }}
+                className="px-4 py-1.5 rounded-lg bg-gradient-to-r from-blue-500 to-indigo-500 hover:from-blue-400 hover:to-indigo-400 text-white font-bold text-xs shadow-lg shadow-blue-500/20 cursor-pointer"
+              >
+                🕒 Enviar / Programar Email en Masa ({selectedProspects.length})
+              </button>
+            )}
+          </div>
+
+          {/* Modal / Panel de Programación de Envío en Masa (Estilo Gmail) */}
+          {showScheduleModal && selectedProspects.length > 0 && (
+            <div className="bg-indigo-950/40 border border-indigo-400/40 rounded-2xl p-5 space-y-4 shadow-xl">
+              <div className="flex items-center justify-between border-b border-white/10 pb-3">
+                <div>
+                  <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                    🕒 Enviar o Programar envío a {selectedProspects.length} inmobiliarias
+                  </h3>
+                  <p className="text-[11px] text-slate-300 mt-0.5">
+                    Cada agencia recibirá el correo personalizado con su nombre y código postal en idioma{" "}
+                    <strong className="text-emerald-300">{msgLang.toUpperCase()}</strong> y con tu Firma Corporativa.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowScheduleModal(false)}
+                  className="text-slate-400 hover:text-white text-sm px-2 cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setScheduleMode("tomorrow_8")}
+                  className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                    scheduleMode === "tomorrow_8"
+                      ? "bg-indigo-500/25 border-indigo-400 text-white font-bold"
+                      : "bg-slate-950/70 border-white/10 text-slate-300 hover:border-white/30"
+                  }`}
+                >
+                  <div>🌅 Mañana a las 08:00 AM</div>
+                  <div className="text-[10px] text-slate-400 font-normal mt-0.5">
+                    Primera hora al abrir la oficina
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setScheduleMode("tomorrow_10")}
+                  className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                    scheduleMode === "tomorrow_10"
+                      ? "bg-indigo-500/25 border-indigo-400 text-white font-bold"
+                      : "bg-slate-950/70 border-white/10 text-slate-300 hover:border-white/30"
+                  }`}
+                >
+                  <div>☀️ Mañana a las 10:00 AM</div>
+                  <div className="text-[10px] text-slate-400 font-normal mt-0.5">
+                    Horario comercial de mañana
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setScheduleMode("afternoon_16")}
+                  className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                    scheduleMode === "afternoon_16"
+                      ? "bg-indigo-500/25 border-indigo-400 text-white font-bold"
+                      : "bg-slate-950/70 border-white/10 text-slate-300 hover:border-white/30"
+                  }`}
+                >
+                  <div>🌆 A las 16:00 PM</div>
+                  <div className="text-[10px] text-slate-400 font-normal mt-0.5">
+                    Apertura de turno de tarde
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setScheduleMode("now")}
+                  className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                    scheduleMode === "now"
+                      ? "bg-emerald-500/25 border-emerald-400 text-white font-bold"
+                      : "bg-slate-950/70 border-white/10 text-slate-300 hover:border-white/30"
+                  }`}
+                >
+                  <div>🚀 Enviar ahora mismo</div>
+                  <div className="text-[10px] text-slate-400 font-normal mt-0.5">
+                    Salida inmediata escalonada
+                  </div>
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-4 bg-slate-950/70 border border-white/10 rounded-xl p-3 text-xs">
+                <div className="flex flex-wrap items-center gap-3">
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="radio"
+                      checked={scheduleMode === "custom"}
+                      onChange={() => setScheduleMode("custom")}
+                      className="accent-indigo-500"
+                    />
+                    <span className="font-semibold text-slate-200">
+                      📅 Elegir otra fecha y hora:
+                    </span>
+                  </label>
+                  <input
+                    type="datetime-local"
+                    value={customDateTime}
+                    onChange={(e) => {
+                      setScheduleMode("custom");
+                      setCustomDateTime(e.target.value);
+                    }}
+                    className="px-2.5 py-1.5 bg-slate-900 border border-white/10 rounded-lg text-xs text-white outline-none focus:border-indigo-400"
+                  />
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <span className="text-slate-400 text-[11px]">
+                    Espaciar envíos (anti-spam):
+                  </span>
+                  <select
+                    value={staggerMinutes}
+                    onChange={(e) => setStaggerMinutes(Number(e.target.value))}
+                    className="px-2 py-1 bg-slate-900 border border-white/10 rounded-lg text-xs text-emerald-300 outline-none"
+                  >
+                    <option value={1}>1 min entre cada correo (Recomendado)</option>
+                    <option value={2}>2 min entre cada correo</option>
+                    <option value={0}>Sin espaciar (todos a la vez)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <p className="text-[11px] text-slate-400">
+                  💡 Los correos quedan programados en los servidores de <strong>Resend</strong>: puedes cerrar la web o apagar el ordenador y se enviarán solos a la hora elegida.
+                </p>
+                <button
+                  type="button"
+                  disabled={bulkEmailRunning}
+                  onClick={handleBulkSendOrSchedule}
+                  className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 disabled:opacity-50 text-slate-950 font-extrabold text-xs shadow-lg shadow-emerald-500/20 cursor-pointer"
+                >
+                  {bulkEmailRunning
+                    ? "⏳ Programando lote en Resend..."
+                    : scheduleMode === "now"
+                    ? `🚀 Confirmar envío ahora (${selectedProspects.length} correos)`
+                    : `🕒 Confirmar programación (${selectedProspects.length} correos)`}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {bulkEmailResult && (
+            <p className="text-xs text-emerald-300 bg-emerald-500/10 border border-emerald-400/30 rounded-xl px-4 py-2.5">
+              {bulkEmailResult}
+            </p>
+          )}
+
           {/* Tabla */}
           {loading ? (
             <p className="text-xs text-slate-400 py-4 text-center">Cargando prospectos...</p>
@@ -1105,6 +1648,15 @@ export default function ProspectsAdmin() {
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="border-b border-white/10 text-slate-400 uppercase text-[10px]">
+                    <th className="py-2.5 pr-2 w-8">
+                      <input
+                        type="checkbox"
+                        checked={allFilteredSelected}
+                        onChange={toggleSelectAllFiltered}
+                        title="Seleccionar todas las de esta vista con email"
+                        className="accent-indigo-500 cursor-pointer"
+                      />
+                    </th>
                     <th className="py-2.5 pr-3">Agencia</th>
                     <th className="py-2.5 px-3">Zona / CP</th>
                     <th className="py-2.5 px-3">Contacto</th>
@@ -1128,6 +1680,25 @@ export default function ProspectsAdmin() {
 
                     return (
                       <tr key={p.id} className="hover:bg-white/[0.02]">
+                        <td className="py-3 pr-2 align-top">
+                          <input
+                            type="checkbox"
+                            disabled={!p.email}
+                            checked={!!selectedIds[p.id]}
+                            onChange={(e) =>
+                              setSelectedIds((prev) => ({
+                                ...prev,
+                                [p.id]: e.target.checked,
+                              }))
+                            }
+                            title={
+                              p.email
+                                ? "Seleccionar para envío en masa"
+                                : "Añade un email primero para seleccionarla"
+                            }
+                            className="accent-indigo-500 cursor-pointer disabled:opacity-20"
+                          />
+                        </td>
                         <td className="py-3 pr-3 align-top">
                           <div className="font-bold text-white">{p.nombre_agencia}</div>
                           {p.persona_contacto && (
