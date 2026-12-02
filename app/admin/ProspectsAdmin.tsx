@@ -24,7 +24,7 @@ export interface ProspectItem {
   created: string;
 }
 
-type TemplateKey = "trojan" | "cold" | "followup";
+type TemplateKey = "trojan" | "cold" | "followup" | "interested_reply";
 type MsgLang = "es" | "ca" | "en";
 
 const STATUS_META: Record<
@@ -99,6 +99,18 @@ function buildMessage(
           `Més info: ${landingUrl}`,
       };
     }
+    if (template === "interested_reply") {
+      return {
+        subject: `Re: Reserva del primer propietari gratuït a ${zona}`,
+        body:
+          `Bon dia ${nombre},\n\n` +
+          `Moltes gràcies per respondre! Aquesta setmana estem activant la campanya de captació de propietaris a ${zona} i, com que heu estat els primers a respondre, us reservem el primer propietari que entri a la vostra zona 100% gratis perquè comproveu la qualitat del contacte.\n\n` +
+          `Per poder enviar-vos la fitxa a l'instant quan entri el propietari:\n` +
+          `1. Preferiu rebre-la per aquest correu, per WhatsApp o per Telegram (és automàtic)?\n` +
+          `2. Si comproveu que el contacte és real i de qualitat, treballaríeu millor per pagament per lead (45 €/lead sense permanència) o per exclusiva mensual del vostre codi postal?\n\n` +
+          `Seguim en contacte!\nSergio\nCalculaTuCasa.com`,
+      };
+    }
     if (template === "followup") {
       return {
         subject: `Última plaça exclusiva per a ${zona}`,
@@ -127,6 +139,18 @@ function buildMessage(
           `More info: ${landingUrl}`,
       };
     }
+    if (template === "interested_reply") {
+      return {
+        subject: `Re: Reserva del primer propietari gratuït a ${zona}`,
+        body:
+          `Bon dia ${nombre},\n\n` +
+          `Moltes gràcies per respondre! Aquesta setmana estem activant la campanya de captació de propietaris a ${zona} i, com que heu estat els primers a respondre, us reservem el primer propietari que entri a la vostra zona 100% gratis perquè comproveu la qualitat del contacte.\n\n` +
+          `Per poder enviar-vos la fitxa a l'instant quan entri el propietari:\n` +
+          `1. Preferiu rebre-la per aquest correu, per WhatsApp o per Telegram (és automàtic)?\n` +
+          `2. Si comproveu que el contacte és real i de qualitat, treballaríeu millor per pagament per lead (45 €/lead sense permanència) o per exclusiva mensual del vostre codi postal?\n\n` +
+          `Seguim en contacte!\nSergio\nCalculaTuCasa.com`,
+      };
+    }
     if (template === "followup") {
       return {
         subject: `Last exclusive spot for ${zona}`,
@@ -153,6 +177,18 @@ function buildMessage(
         `Tenemos un propietario en ${zona} que acaba de valorar su vivienda y ha indicado intención de vender en 1-3 meses.\n\n` +
         `¿Os interesa que os pase su ficha completa (teléfono, dirección, m² y valoración) gratis como prueba para que comprobéis cómo trabajamos?\n\n` +
         `Más info: ${landingUrl}`,
+    };
+  }
+  if (template === "interested_reply") {
+    return {
+      subject: `Re: Reserva del primer propietario gratuito en ${zona}`,
+      body:
+        `Buenos días ${nombre},\n\n` +
+        `¡Muchas gracias por responder! Esta semana estamos activando la campaña de captación de propietarios en ${zona} y, como habéis sido los primeros en responder, os reservamos el primer propietario que entre en vuestra zona 100% gratis para que comprobéis la calidad del contacto.\n\n` +
+        `Para poder enviaros la ficha al instante cuando entre el propietario:\n` +
+        `1. ¿Preferís recibirla por este correo, por WhatsApp o por Telegram (es automático)?\n` +
+        `2. Si comprobáis que el contacto es real y de calidad, ¿trabajaríais mejor por pago por lead (45 €/lead sin permanencia) o por exclusiva mensual de vuestro código postal?\n\n` +
+        `¡Seguimos en contacto!\nSergio\nCalculaTuCasa.com`,
     };
   }
   if (template === "followup") {
@@ -647,6 +683,23 @@ export default function ProspectsAdmin() {
     }
   };
 
+  const openComposerForProspect = (p: ProspectItem) => {
+    setComposeTo(p.email || "");
+    setComposeAgency(p.persona_contacto || p.nombre_agencia);
+    setComposeZone([p.codigo_postal, p.ciudad].filter(Boolean).join(" "));
+    setComposeSaveProspect(false);
+    setComposeMsg(null);
+    const tplToUse: TemplateKey = "interested_reply";
+    setTemplate(tplToUse);
+    const built = buildMessage(tplToUse, msgLang, p);
+    setComposeSubject(built.subject);
+    setComposeBody(built.body);
+    setShowCompose(true);
+    setShowAutoSearch(false);
+    setShowBulk(false);
+    setShowAdd(false);
+  };
+
   const handlePrefillCompose = (
     tpl: TemplateKey = template,
     l: MsgLang = msgLang,
@@ -1065,6 +1118,7 @@ export default function ProspectsAdmin() {
               >
                 <option value="trojan">Plantilla: Tengo 1 lead en tu CP</option>
                 <option value="cold">Plantilla: Primer contacto frío</option>
+                <option value="interested_reply">🔥 Respuesta a Interesada (Reserva prueba)</option>
                 <option value="followup">Plantilla: Último aviso exclusividad</option>
               </select>
               <select
@@ -2168,20 +2222,30 @@ export default function ProspectsAdmin() {
                               </a>
                             )}
                             {p.email && (
-                              <button
-                                type="button"
-                                disabled={sendingEmailId === p.id}
-                                onClick={() =>
-                                  handleSendDirectEmail(p, msg.subject, msg.body)
-                                }
-                                className="px-2.5 py-1 rounded-lg bg-blue-500/15 hover:bg-blue-500/25 disabled:opacity-50 border border-blue-400/30 text-blue-300 font-semibold cursor-pointer"
-                              >
-                                {sendingEmailId === p.id
-                                  ? "⏳ Enviando..."
-                                  : sentEmailIds[p.id]
-                                  ? "✅ Email enviado"
-                                  : "✉️ Enviar Email"}
-                              </button>
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={sendingEmailId === p.id}
+                                  onClick={() =>
+                                    handleSendDirectEmail(p, msg.subject, msg.body)
+                                  }
+                                  className="px-2.5 py-1 rounded-lg bg-blue-500/15 hover:bg-blue-500/25 disabled:opacity-50 border border-blue-400/30 text-blue-300 font-semibold cursor-pointer"
+                                >
+                                  {sendingEmailId === p.id
+                                    ? "⏳ Enviando..."
+                                    : sentEmailIds[p.id]
+                                    ? "✅ Email enviado"
+                                    : "✉️ Enviar Email"}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => openComposerForProspect(p)}
+                                  title="Abrir redactor con la respuesta para inmobiliaria interesada"
+                                  className="px-2 py-1 rounded-lg bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/30 text-indigo-300 font-semibold cursor-pointer"
+                                >
+                                  📝 Responder
+                                </button>
+                              </>
                             )}
                             {st !== "cliente" && (
                               <button
