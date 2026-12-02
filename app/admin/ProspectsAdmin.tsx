@@ -264,6 +264,11 @@ export default function ProspectsAdmin() {
   const [scheduledEmails, setScheduledEmails] = useState<any[]>([]);
   const [loadingScheduled, setLoadingScheduled] = useState(false);
   const [cancellingScheduled, setCancellingScheduled] = useState(false);
+  const [showSentList, setShowSentList] = useState(false);
+  const [sentEmails, setSentEmails] = useState<any[]>([]);
+  const [loadingSent, setLoadingSent] = useState(false);
+  const [unifyingDuplicates, setUnifyingDuplicates] = useState(false);
+  const [emailToast, setEmailToast] = useState<string | null>(null);
   const [bulkText, setBulkText] = useState("");
   const [nombreAgencia, setNombreAgencia] = useState("");
   const [personaContacto, setPersonaContacto] = useState("");
@@ -755,8 +760,11 @@ export default function ProspectsAdmin() {
       if (!res.ok) {
         throw new Error(data.error || "No se pudo enviar el correo.");
       }
-      setComposeMsg(`✅ Correo enviado correctamente a ${composeTo.trim()} con firma corporativa.`);
+      const sentAddress = composeTo.trim();
       setComposeTo("");
+      setComposeMsg(null);
+      setShowCompose(false);
+      setEmailToast(`✅ Correo enviado correctamente a ${sentAddress} con firma corporativa.`);
       if (composeSaveProspect) await fetchProspects();
     } catch (err: any) {
       setComposeMsg(`❌ Error: ${err.message}`);
@@ -1040,6 +1048,47 @@ export default function ProspectsAdmin() {
     }
   };
 
+  const fetchSentEmails = async () => {
+    setLoadingSent(true);
+    try {
+      const res = await fetch("/api/inmobiliarias/enviados");
+      const data = await res.json();
+      if (res.ok) {
+        setSentEmails(data.items || []);
+      }
+    } catch (e) {
+      console.error("Error consultando enviados:", e);
+    } finally {
+      setLoadingSent(false);
+    }
+  };
+
+  const handleUnifyDuplicates = async () => {
+    if (
+      !confirm(
+        "¿Unificar todas las filas con el mismo email en 1 único registro (juntando sus CPs y conservando su estado)? Esta acción eliminará las filas duplicadas."
+      )
+    ) {
+      return;
+    }
+    setUnifyingDuplicates(true);
+    try {
+      const res = await fetch("/api/inmobiliarias/unificar", { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Error al unificar");
+      setEmailToast(
+        data.deletedCount > 0
+          ? `🧹 Listo: unificadas ${data.mergedGroups} agencias y eliminados ${data.deletedCount} registros duplicados.`
+          : "🧹 No se encontraron duplicados por email para unificar."
+      );
+      await fetchProspects();
+    } catch (e: any) {
+      alert("Error al unificar duplicados: " + e.message);
+    } finally {
+      setUnifyingDuplicates(false);
+    }
+  };
+
   return (
     <section className="bg-slate-900 border border-white/10 rounded-2xl overflow-hidden shadow-lg">
       {/* Header */}
@@ -1186,8 +1235,30 @@ export default function ProspectsAdmin() {
               >
                 + Añadir agencia
               </button>
+              <button
+                type="button"
+                disabled={unifyingDuplicates}
+                onClick={handleUnifyDuplicates}
+                title="Agrupar filas con el mismo email en 1 único registro con todos sus CPs"
+                className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-xs font-semibold text-amber-300 border border-amber-400/30 cursor-pointer"
+              >
+                {unifyingDuplicates ? "⏳ Unificando..." : "🧹 Unificar duplicados"}
+              </button>
             </div>
           </div>
+
+          {emailToast && (
+            <div className="bg-emerald-500/15 border border-emerald-400/40 rounded-xl px-4 py-2.5 flex items-center justify-between gap-3 text-xs text-emerald-200 font-semibold">
+              <span>{emailToast}</span>
+              <button
+                type="button"
+                onClick={() => setEmailToast(null)}
+                className="text-emerald-300 hover:text-white cursor-pointer px-1"
+              >
+                ✕
+              </button>
+            </div>
+          )}
 
           {/* Redactar y Enviar a un Correo Nuevo */}
           {showCompose && (
@@ -1717,6 +1788,17 @@ export default function ProspectsAdmin() {
               >
                 🕒 Ver / Cancelar Correos Programados
               </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !showSentList;
+                  setShowSentList(next);
+                  if (next) fetchSentEmails();
+                }}
+                className="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-400/30 cursor-pointer font-semibold"
+              >
+                📧 Ver enviados
+              </button>
               {selectedProspects.length > 0 && (
                 <>
                   <span className="text-emerald-300 font-bold">
@@ -1981,6 +2063,94 @@ export default function ProspectsAdmin() {
                           >
                             ❌ Cancelar
                           </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Panel de Correos Enviados recientemente (Resend) */}
+          {showSentList && (
+            <div className="bg-slate-950/90 border border-emerald-400/30 rounded-2xl p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-2.5">
+                <div>
+                  <h3 className="text-xs font-bold text-emerald-300">
+                    📧 Historial de Correos Enviados desde CalculaTuCasa.com ({sentEmails.length})
+                  </h3>
+                  <p className="text-[11px] text-slate-400">
+                    Últimos envíos registrados en Resend y su estado de entrega. Las respuestas entrantes llegan a info@thelusacia.com.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={fetchSentEmails}
+                    className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] cursor-pointer"
+                  >
+                    🔄 Actualizar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowSentList(false)}
+                    className="text-slate-400 hover:text-white text-xs px-1.5 cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+
+              {loadingSent ? (
+                <p className="text-xs text-slate-400 py-3 text-center">
+                  Consultando historial de envíos en Resend...
+                </p>
+              ) : sentEmails.length === 0 ? (
+                <p className="text-xs text-slate-500 py-3 text-center">
+                  No hay correos enviados registrados todavía.
+                </p>
+              ) : (
+                <div className="max-h-72 overflow-y-auto divide-y divide-white/5 text-xs">
+                  {sentEmails.map((item) => {
+                    const recipient = Array.isArray(item.to) ? item.to.join(", ") : item.to;
+                    const ev = item.last_event || "sent";
+                    const badgeCls =
+                      ev === "delivered"
+                        ? "bg-emerald-500/20 text-emerald-300 border-emerald-400/30"
+                        : ev === "bounced" || ev === "complained" || ev === "failed"
+                        ? "bg-red-500/20 text-red-300 border-red-400/30"
+                        : "bg-blue-500/20 text-blue-300 border-blue-400/30";
+                    const evLabel =
+                      ev === "delivered"
+                        ? "✅ Entregado"
+                        : ev === "bounced"
+                        ? "❌ Rebotado"
+                        : ev === "complained"
+                        ? "⚠️ Marcado spam"
+                        : ev === "delivery_delayed"
+                        ? "⏳ Retrasado"
+                        : "📤 Enviado";
+                    return (
+                      <div
+                        key={item.id}
+                        className="py-2 flex flex-wrap items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <span className="font-bold text-white">{recipient}</span>
+                          <span className="text-slate-400 ml-2">{item.subject}</span>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span
+                            className={`px-2 py-0.5 rounded border text-[10px] font-semibold ${badgeCls}`}
+                          >
+                            {evLabel}
+                          </span>
+                          <span className="text-[11px] text-slate-400 font-mono">
+                            {item.created_at
+                              ? new Date(item.created_at).toLocaleString("es-ES")
+                              : ""}
+                          </span>
                         </div>
                       </div>
                     );

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { pbCreate, pbList } from "@/lib/pocketbase";
+import { pbCreate, pbListAll, pbUpdate } from "@/lib/pocketbase";
 
 const SKIP_HOSTS = [
   "idealista.com", "fotocasa.es", "habitaclia.com", "pisos.com", "yaencontre.com",
@@ -217,24 +217,24 @@ export async function POST(req: Request) {
       )
     ).filter((x): x is NonNullable<typeof x> => x !== null);
 
-    // Consultar existentes en PocketBase para evitar duplicados
-    const existing = await pbList("prospectos_inmobiliarias").catch(() => []);
-    const existingPhones = new Set<string>();
-    const existingEmails = new Set<string>();
-    const existingWebs = new Set<string>();
-    const existingNames = new Set<string>();
+    // Consultar todos los existentes en PocketBase para evitar duplicados y agrupar CPs
+    const existing = await pbListAll("prospectos_inmobiliarias").catch(() => []);
+    const existingByPhone = new Map<string, any>();
+    const existingByEmail = new Map<string, any>();
+    const existingByWeb = new Map<string, any>();
+    const existingByName = new Map<string, any>();
 
     for (const rec of existing) {
-      if (rec.telefono) existingPhones.add(String(rec.telefono).replace(/[^\d]/g, ""));
-      if (rec.email) existingEmails.add(String(rec.email).toLowerCase().trim());
+      if (rec.telefono) existingByPhone.set(String(rec.telefono).replace(/[^\d]/g, ""), rec);
+      if (rec.email) existingByEmail.set(String(rec.email).toLowerCase().trim(), rec);
       if (rec.web) {
         try {
-          existingWebs.add(getRootDomain(new URL(rec.web).hostname));
+          existingByWeb.set(getRootDomain(new URL(rec.web).hostname), rec);
         } catch {
-          existingWebs.add(String(rec.web).toLowerCase());
+          existingByWeb.set(String(rec.web).toLowerCase(), rec);
         }
       }
-      if (rec.nombre_agencia) existingNames.add(String(rec.nombre_agencia).toLowerCase().trim());
+      if (rec.nombre_agencia) existingByName.set(String(rec.nombre_agencia).toLowerCase().trim(), rec);
     }
 
     let inserted = 0;
@@ -246,18 +246,34 @@ export async function POST(req: Request) {
       const rootWeb = getRootDomain(new URL(ag.web).hostname);
       const normName = ag.nombre_agencia.toLowerCase().trim();
 
-      if (
-        (cleanPh && existingPhones.has(cleanPh)) ||
-        (normEmail && existingEmails.has(normEmail)) ||
-        existingWebs.has(rootWeb) ||
-        existingNames.has(normName)
-      ) {
+      const matchRec =
+        (cleanPh && existingByPhone.get(cleanPh)) ||
+        (normEmail && existingByEmail.get(normEmail)) ||
+        existingByWeb.get(rootWeb) ||
+        existingByName.get(normName);
+
+      if (matchRec) {
+        // Si ya existe la agencia pero tiene un CP nuevo, añadirlo al registro existente sin duplicar fila
+        const newCp = (ag.codigo_postal || "").trim();
+        if (newCp) {
+          const currentCps = String(matchRec.codigo_postal || "")
+            .split(/[,;\s]+/)
+            .map((c) => c.trim())
+            .filter(Boolean);
+          if (!currentCps.includes(newCp)) {
+            const mergedCp = [...currentCps, newCp].sort().join(", ");
+            await pbUpdate("prospectos_inmobiliarias", matchRec.id, {
+              codigo_postal: mergedCp,
+            }).catch(() => {});
+            matchRec.codigo_postal = mergedCp;
+          }
+        }
         skipped++;
         continue;
       }
 
       try {
-        await pbCreate("prospectos_inmobiliarias", {
+        const created = await pbCreate("prospectos_inmobiliarias", {
           nombre_agencia: ag.nombre_agencia,
           persona_contacto: "",
           telefono: ag.telefono,
@@ -269,10 +285,10 @@ export async function POST(req: Request) {
           estado: "pendiente",
           notas: `Extraída automáticamente (${locQuery})`,
         });
-        if (cleanPh) existingPhones.add(cleanPh);
-        if (normEmail) existingEmails.add(normEmail);
-        existingWebs.add(rootWeb);
-        existingNames.add(normName);
+        if (cleanPh) existingByPhone.set(cleanPh, created);
+        if (normEmail) existingByEmail.set(normEmail, created);
+        existingByWeb.set(rootWeb, created);
+        existingByName.set(normName, created);
         inserted++;
       } catch (e) {
         console.error("[Auto-Buscador pbCreate error]", e);

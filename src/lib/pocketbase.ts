@@ -103,3 +103,68 @@ export async function pbList(collection: string, filter?: string) {
   const result = await res.json();
   return result.items || [];
 }
+
+export async function pbListAll(collection: string, filter?: string) {
+  const baseUrl = process.env.POCKETBASE_URL;
+  if (!baseUrl) throw new Error("POCKETBASE_URL is not defined");
+
+  const token = await getAdminToken();
+  const headers: Record<string, string> = {};
+  if (token) headers["Authorization"] = token;
+
+  const allItems: any[] = [];
+  let page = 1;
+
+  while (true) {
+    const params = new URLSearchParams({
+      page: String(page),
+      perPage: "500",
+    });
+    if (filter) params.set("filter", filter);
+
+    const res = await fetch(
+      `${baseUrl}/api/collections/${collection}/records?${params.toString()}`,
+      {
+        method: "GET",
+        headers,
+        cache: "no-store",
+      }
+    );
+
+    if (!res.ok) {
+      const errorBody = await res.json().catch(() => ({}));
+      throw new Error(errorBody.message || `PocketBase listAll error on ${collection}`);
+    }
+
+    const data = await res.json();
+    const items: any[] = data.items || [];
+    allItems.push(...items);
+
+    if (page >= (data.totalPages || 1) || items.length === 0) break;
+    page++;
+  }
+
+  return allItems;
+}
+
+export async function pbDelete(collection: string, id: string) {
+  const baseUrl = process.env.POCKETBASE_URL;
+  if (!baseUrl) throw new Error("POCKETBASE_URL is not defined");
+
+  const token = await getAdminToken();
+  const headers: Record<string, string> = {};
+  if (token) headers["Authorization"] = token;
+
+  const res = await fetch(`${baseUrl}/api/collections/${collection}/records/${id}`, {
+    method: "DELETE",
+    headers,
+    cache: "no-store",
+  });
+
+  if (!res.ok) {
+    const errorBody = await res.json().catch(() => ({}));
+    throw new Error(errorBody.message || `PocketBase delete error on ${collection} with ID ${id}`);
+  }
+
+  return true;
+}
