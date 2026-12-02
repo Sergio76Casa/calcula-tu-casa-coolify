@@ -220,11 +220,13 @@ export async function POST(req: Request) {
     // Consultar existentes en PocketBase para evitar duplicados
     const existing = await pbList("prospectos_inmobiliarias").catch(() => []);
     const existingPhones = new Set<string>();
+    const existingEmails = new Set<string>();
     const existingWebs = new Set<string>();
     const existingNames = new Set<string>();
 
     for (const rec of existing) {
       if (rec.telefono) existingPhones.add(String(rec.telefono).replace(/[^\d]/g, ""));
+      if (rec.email) existingEmails.add(String(rec.email).toLowerCase().trim());
       if (rec.web) {
         try {
           existingWebs.add(getRootDomain(new URL(rec.web).hostname));
@@ -240,11 +242,13 @@ export async function POST(req: Request) {
 
     for (const ag of scraped) {
       const cleanPh = ag.telefono.replace(/[^\d]/g, "");
+      const normEmail = (ag.email || "").toLowerCase().trim();
       const rootWeb = getRootDomain(new URL(ag.web).hostname);
       const normName = ag.nombre_agencia.toLowerCase().trim();
 
       if (
         (cleanPh && existingPhones.has(cleanPh)) ||
+        (normEmail && existingEmails.has(normEmail)) ||
         existingWebs.has(rootWeb) ||
         existingNames.has(normName)
       ) {
@@ -266,6 +270,7 @@ export async function POST(req: Request) {
           notas: `Extraída automáticamente (${locQuery})`,
         });
         if (cleanPh) existingPhones.add(cleanPh);
+        if (normEmail) existingEmails.add(normEmail);
         existingWebs.add(rootWeb);
         existingNames.add(normName);
         inserted++;

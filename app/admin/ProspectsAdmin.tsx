@@ -19,7 +19,7 @@ export interface ProspectItem {
   ciudad?: string;
   codigo_postal?: string;
   origen?: string;
-  estado?: "pendiente" | "contactada" | "prueba_enviada" | "cliente" | "descartada";
+  estado?: "pendiente" | "contactada" | "interesada" | "prueba_enviada" | "cliente" | "descartada";
   notas?: string;
   created: string;
 }
@@ -38,6 +38,10 @@ const STATUS_META: Record<
   contactada: {
     label: "Contactada",
     cls: "bg-blue-500/15 text-blue-300 border-blue-400/30",
+  },
+  interesada: {
+    label: "🔥 Interesada",
+    cls: "bg-orange-500/20 text-orange-300 border-orange-400/40",
   },
   prueba_enviada: {
     label: "Prueba enviada",
@@ -211,6 +215,8 @@ export default function ProspectsAdmin() {
   const [composeMsg, setComposeMsg] = useState<string | null>(null);
   const [editingEmailId, setEditingEmailId] = useState<string | null>(null);
   const [editingEmailVal, setEditingEmailVal] = useState("");
+  const [editingCpId, setEditingCpId] = useState<string | null>(null);
+  const [editingCpVal, setEditingCpVal] = useState("");
   const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({});
   const [showScheduleModal, setShowScheduleModal] = useState(false);
   const [scheduleMode, setScheduleMode] = useState<"now" | "tomorrow_8" | "tomorrow_10" | "afternoon_16" | "custom">("tomorrow_8");
@@ -720,6 +726,20 @@ export default function ProspectsAdmin() {
     }
   };
 
+  const handleSaveRowCp = async (id: string) => {
+    const clean = editingCpVal.trim();
+    try {
+      await pbClient.collection("prospectos_inmobiliarias").update(id, { codigo_postal: clean });
+      setProspects((prev) =>
+        prev.map((item) => (item.id === id ? { ...item, codigo_postal: clean } : item))
+      );
+      setEditingCpId(null);
+      setEditingCpVal("");
+    } catch (err: any) {
+      alert("Error al guardar CP: " + err.message);
+    }
+  };
+
   const selectedProspects = useMemo(
     () => prospects.filter((p) => selectedIds[p.id] && !!(p.email || "").trim()),
     [prospects, selectedIds]
@@ -750,10 +770,24 @@ export default function ProspectsAdmin() {
     }
   };
 
+  const discardedEmailsSet = useMemo(() => {
+    const s = new Set<string>();
+    for (const p of prospects) {
+      if (p.estado === "descartada" && p.email) {
+        s.add(p.email.trim().toLowerCase());
+      }
+    }
+    return s;
+  }, [prospects]);
+
   const selectPendingWithEmail = () => {
     const next: Record<string, boolean> = {};
+    const seenEmails = new Set<string>();
     for (const p of filteredWithEmail) {
+      const em = (p.email || "").trim().toLowerCase();
+      if (!em || discardedEmailsSet.has(em) || seenEmails.has(em)) continue;
       if ((p.estado || "pendiente") === "pendiente") {
+        seenEmails.add(em);
         next[p.id] = true;
       }
     }
@@ -799,11 +833,34 @@ export default function ProspectsAdmin() {
     setBulkEmailRunning(true);
     setBulkEmailResult(null);
 
+    // Filtrar automáticamente emails duplicados dentro del lote y emails marcados como "Descartada"
+    const seenBatchEmails = new Set<string>();
+    const uniqueQueue: ProspectItem[] = [];
+    let skippedDupOrDiscarded = 0;
+
+    for (const p of selectedProspects) {
+      const em = (p.email || "").trim().toLowerCase();
+      if (!em || seenBatchEmails.has(em) || discardedEmailsSet.has(em)) {
+        skippedDupOrDiscarded++;
+        continue;
+      }
+      seenBatchEmails.add(em);
+      uniqueQueue.push(p);
+    }
+
+    if (uniqueQueue.length === 0) {
+      setBulkEmailRunning(false);
+      setBulkEmailResult(
+        "⚠️ Todos los correos seleccionados estaban duplicados o marcados como 'Descartada'. No se envió ninguno."
+      );
+      return;
+    }
+
     let okCount = 0;
     let errCount = 0;
 
-    for (let i = 0; i < selectedProspects.length; i++) {
-      const p = selectedProspects[i];
+    for (let i = 0; i < uniqueQueue.length; i++) {
+      const p = uniqueQueue[i];
       const msg = buildMessage(template, msgLang, p);
       let scheduledIso: string | undefined;
 
@@ -840,7 +897,7 @@ export default function ProspectsAdmin() {
       }
 
       // Pausa de 550ms para respetar el límite de 2 peticiones/seg de Resend y evitar errores 429
-      if (i < selectedProspects.length - 1) {
+      if (i < uniqueQueue.length - 1) {
         await new Promise((r) => setTimeout(r, 550));
       }
     }
@@ -856,8 +913,12 @@ export default function ProspectsAdmin() {
           minute: "2-digit",
         })}`
       : "enviados";
+    const skipText =
+      skippedDupOrDiscarded > 0
+        ? ` (${skippedDupOrDiscarded} duplicados/bajas omitidos automáticamente)`
+        : "";
     setBulkEmailResult(
-      `✅ ${okCount} correos ${timeLabel} correctamente${
+      `✅ ${okCount} correos ${timeLabel} correctamente${skipText}${
         errCount > 0 ? ` (${errCount} con error por límite diario del plan gratuito de Resend)` : ""
       }. Puedes apagar el ordenador: Resend los entrega automáticamente en la hora programada.`
     );
@@ -991,6 +1052,7 @@ export default function ProspectsAdmin() {
                 <option value="all">Todos los estados</option>
                 <option value="pendiente">Pendientes</option>
                 <option value="contactada">Contactadas</option>
+                <option value="interesada">🔥 Interesadas</option>
                 <option value="prueba_enviada">Prueba enviada</option>
                 <option value="cliente">Clientes activos</option>
                 <option value="descartada">Descartadas</option>
@@ -1957,9 +2019,44 @@ export default function ProspectsAdmin() {
                         </td>
                         <td className="py-3 px-3 align-top text-slate-200">
                           <div>{p.ciudad || "—"}</div>
-                          {p.codigo_postal && (
-                            <div className="text-[11px] text-emerald-300 font-mono">
-                              CP: {p.codigo_postal}
+                          {editingCpId === p.id ? (
+                            <div className="flex items-center gap-1 pt-0.5">
+                              <input
+                                type="text"
+                                value={editingCpVal}
+                                onChange={(e) => setEditingCpVal(e.target.value)}
+                                placeholder="08201, 08202"
+                                className="px-2 py-0.5 bg-slate-950 border border-emerald-400/40 rounded text-[11px] text-white outline-none w-28 font-mono"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => handleSaveRowCp(p.id)}
+                                className="px-1.5 py-0.5 rounded bg-emerald-500 text-slate-950 font-bold text-[10px] cursor-pointer"
+                              >
+                                OK
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditingCpId(null)}
+                                className="text-[10px] text-slate-400 hover:text-white px-1 cursor-pointer"
+                              >
+                                ✕
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="text-[11px] text-emerald-300 font-mono flex items-center gap-1">
+                              <span>{p.codigo_postal ? `CP: ${p.codigo_postal}` : "Sin CP"}</span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingCpId(p.id);
+                                  setEditingCpVal(p.codigo_postal || "");
+                                }}
+                                title="Editar códigos postales"
+                                className="text-[10px] text-slate-500 hover:text-white cursor-pointer"
+                              >
+                                ✏️
+                              </button>
                             </div>
                           )}
                         </td>
@@ -2047,6 +2144,7 @@ export default function ProspectsAdmin() {
                           >
                             <option value="pendiente">Pendiente</option>
                             <option value="contactada">Contactada</option>
+                            <option value="interesada">🔥 Interesada</option>
                             <option value="prueba_enviada">Prueba enviada</option>
                             <option value="cliente">Cliente activo</option>
                             <option value="descartada">Descartada</option>
