@@ -1,6 +1,6 @@
 # ValorExacto (CalculaTuCasa.com) — System Map (Web & Arquitectura Técnica)
 
-> **Última actualización:** 2026-11-22  
+> **Última actualización:** 2026-12-02  
 > **Stack:** Next.js 14.2 (App Router · TypeScript · Tailwind CSS · Standalone Docker) + PocketBase v0.42.2 + Google Gemini 2.5 Flash + Leaflet + jsPDF + Meta Pixel  
 > **Entorno de Producción:** VPS Hetzner Cloud (`CAX11` Arm64 · Ubuntu 24.04 · `2.29.187.251`) orquestado con **Coolify v4.7.5** y proxy SSL Let's Encrypt  
 > **Dominios activos:** `https://calculatucasa.com` (Web) · `https://pb.calculatucasa.com` (PocketBase API & Admin)
@@ -36,6 +36,12 @@
 │  • GET  /api/stats               → Contador diario de valoraciones         │
 │  • GET  /api/banners             → Banners Social Proof activos por CP     │
 │  • GET  /api/names               → Nombres reales para Social Proof Toast  │
+│  • POST /api/inmobiliarias       → Alta B2B desde /inmobiliarias + Telegram│
+│  • POST /api/inmobiliarias/buscar       → Auto-Buscador B2B (52 provincias)│
+│  • POST /api/inmobiliarias/enviar-email → Envío/programación vía Resend    │
+│  • GET/POST /api/inmobiliarias/programados → Ver/cancelar programados      │
+│  • GET  /api/inmobiliarias/enviados     → Historial enviados en Resend     │
+│  • POST /api/inmobiliarias/unificar     → Unificar duplicados por email    │
 └──────────────┬─────────────────────────────────────────┬───────────────────┘
                │ REST API (/api/collections/*)           │ HTTPS REST
                ▼                                         ▼
@@ -101,6 +107,7 @@
 | `app/admin/MetricsRow.tsx` | KPIs superiores del panel (Total Leads, Valoraciones, Precio Medio, Conversión). |
 | `app/admin/AdminMap.tsx` | Mapa interactivo Leaflet con chinchetas de todas las propiedades valoradas y leads captados. |
 | `app/admin/AgenciesAdmin.tsx` & `ZonesTab.tsx` | CRUD completo para dar de alta/editar **Inmobiliarias colaboradoras** (con ordenación A-Z/Z-A/estado) y asignarles zonas por **Ciudad completa o CP manual**, mostrando la tabla agrupada por inmobiliaria (plegada por defecto con contador de CPs y desplegable bajo clic). |
+| `app/admin/ProspectsAdmin.tsx` | Módulo de prospección B2B (`🎯 Captación de Agencias`): Auto-Buscador nacional (52 provincias en `src/lib/spainProvincesExtra.ts` y `src/lib/barcelonaMunicipalities.ts`), envío masivo programado en Resend, historial de enviados/programados, respuesta rápida (`🔥 Interesada`) y unificador de duplicados por email. |
 | `app/admin/BannersAdmin.tsx` & `BannerForm.tsx` | Gestión de localidades y códigos postales activos para el sistema de Social Proof (59 municipios del área metropolitana de Barcelona precargados). |
 | `app/admin/NamesAdmin.tsx` | Gestión de la lista de nombres utilizados en las notificaciones de Social Proof (`social_proof_names`). |
 
@@ -201,6 +208,14 @@ Todas las colecciones están desplegadas en **PocketBase v0.42.2** con campos `a
    - Añadidos a PocketBase (`leads`) y `SellModal.tsx` (`ES`/`CA`/`EN`) los campos `venta_ocupada`, `venta_anunciada` y `venta_motivo`, conectados con las alertas de Telegram, ficha de WhatsApp y `/admin`.
    - Añadida sección de tarifas transparentes sin permanencia (`0 €` prueba / `45 €` por lead / `200 €/mes` exclusiva CP) y enlaces legales en `/inmobiliarias`.
    - Creadas las páginas SEO por barrio `/precio-m2/sabadell` y `/precio-m2/terrassa` (`app/precio-m2/[ciudad]/page.tsx`).
+17. **[2026-12-02] Catálogo Nacional (52 Provincias), Programación Masiva en Resend y Flujo `🔥 Interesada` (`ProspectsAdmin.tsx`, `/api/inmobiliarias/programados`):**
+   - Integrado catálogo de 52 provincias y municipios (`src/lib/spainProvincesExtra.ts`, `src/lib/barcelonaMunicipalities.ts`) con auto-crawler por lotes e indicador de CPs visitados.
+   - Añadida programación de envíos masivos estilo Gmail (`scheduled_at` en Resend con escalonamiento y reintento `429`), panel `🕒 Ver / Cancelar Correos Programados` (`/api/inmobiliarias/programados`) con cancelación individual o total y reversión de estado a `pendiente`.
+   - Añadido estado `🔥 Interesada`, edición inline de CP (`✏️`) y email, filtro automático de duplicados y `descartada` en envíos masivos, plantilla `interested_reply` y botón `📝 Responder`.
+18. **[2026-12-02] Unificación de Duplicados por Email, Historial de Enviados y Confirmación Clara (`ProspectsAdmin.tsx`, `/api/inmobiliarias/unificar`, `/api/inmobiliarias/enviados`, `src/lib/pocketbase.ts`):**
+   - Añadidos `pbListAll` (paginación `perPage=500`) y `pbDelete` en `src/lib/pocketbase.ts`; actualizado `/api/inmobiliarias/buscar` para añadir nuevos CPs al registro existente en lugar de crear filas duplicadas.
+   - Creado `POST /api/inmobiliarias/unificar` y botón `🧹 Unificar duplicados` para fusionar filas con el mismo email en 1 único registro con todos sus CPs.
+   - Creado `GET /api/inmobiliarias/enviados` y panel `📧 Ver enviados` con estado de entrega en Resend, más cierre automático del redactor y banner de confirmación al enviar.
 
 ---
 

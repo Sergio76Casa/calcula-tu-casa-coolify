@@ -1,6 +1,6 @@
 # CalculaTuCasa.com / LeadInmo AI — System Map del Proyecto Completo (Captación, Redes, ManyChat, Web y Monetización B2B)
 
-> **Última actualización:** 2026-11-22  
+> **Última actualización:** 2026-12-02  
 > **Modelo de Negocio:** Plataforma B2C de valoración gratuita de viviendas con IA (`CalculaTuCasa.com`) para captar propietarios vendedores cualificados y monetizarlos en formato B2B con agencias inmobiliarias por Código Postal (`LeadInmo AI`).
 
 ---
@@ -182,13 +182,15 @@ La arquitectura actual (**Next.js + PocketBase + OpenStreetMap/Nominatim + Gemin
    - Disponible en **Español (`?lang=es`)**, **Català (`?lang=ca`)** e **Inglés (`?lang=en`)**.
    - Muestra ejemplo real de ficha de propietario y formulario de solicitud de 1 lead de prueba gratis conectado a PocketBase (`prospectos_inmobiliarias`) y a `@calculatucasa_leads_bot`.
 2. **Módulo `🎯 Captación de Agencias (Prospección B2B)` en `/admin` (`ProspectsAdmin.tsx`):**
-   - **Auto-Buscador integrado (`🔍 Auto-Buscar Agencias` / `POST /api/inmobiliarias/buscar`):** rastrea webs reales de inmobiliarias por ciudad y código postal, extrae teléfonos y emails corporativos verificados y evita duplicados.
-   - **Base de datos actual:** **27 inmobiliarias reales de Sabadell (`08201` a `08208`)** ya extraídas y guardadas en `prospectos_inmobiliarias`.
-   - **Contacto inteligente:** selector de plantilla (*Tengo 1 lead en tu CP*, *Primer contacto frío*, *Último aviso exclusividad*), selector de idioma del mensaje (`CA`, `ES`, `EN`) con enlace `?lang=`, y detección de teléfonos fijos (`9xx`/`8xx`) para mostrar `💬 WhatsApp` únicamente en teléfonos móviles (`6xx`/`7xx`).
-   - **Envío de Email en 1 clic (`POST /api/inmobiliarias/enviar-email`):** conectado con **Resend.com** (acceso mediante login con cuenta de **GitHub**, dominio `calculatucasa.com` verificado en región `Ireland eu-west-1` con registros `TXT resend._domainkey`, `CNAME rsend` y `CNAME send` en Squarespace). Envía como `CalculaTuCasa.com <info@calculatucasa.com>` con `Reply-To: info@thelusacia.com`, y cuenta además con redirección de correo activa en Squarespace (`info@calculatucasa.com` → `info@thelusacia.com`).
-3. **Marco Legal y RGPD (`/privacidad` y `/aviso-legal`):**
+   - **Auto-Buscador Nacional (`🔍 Auto-Buscar Agencias` / `POST /api/inmobiliarias/buscar`):** catálogo de las **52 provincias de España** (`spainProvincesExtra.ts` + `barcelonaMunicipalities.ts`) con ejecución por lotes, marca de CPs visitados (`✅` / `⭕`) y agrupación automática de CPs cuando una agencia ya existe.
+   - **Limpieza y Unificación (`🧹 Unificar duplicados` / `POST /api/inmobiliarias/unificar`):** agrupa filas con el mismo email en **1 único registro por agencia** con todos sus CPs, conservando su estado prioritario (`descartada`, `interesada`, `contactada`, etc.).
+   - **Contacto y Envío Masivo Programado en Resend:** selector de plantilla (*Tengo 1 lead en tu CP*, *Primer contacto frío*, *Último aviso exclusividad*, *🔥 Respuesta a Interesada*), selector de idioma (`CA`, `ES`, `EN`), programación de envíos estilo Gmail (`scheduled_at` con reintentos `429`), panel `🕒 Ver / Cancelar Correos Programados` (`/api/inmobiliarias/programados`) y panel **`📧 Ver enviados`** (`/api/inmobiliarias/enviados`) para consultar el estado de entrega en Resend (`Entregado`, `Enviado`, `Rebotado`).
+   - **Envío de Email Corporativo (`POST /api/inmobiliarias/enviar-email`):** conectado con **Resend.com** (dominio `calculatucasa.com` verificado en Squarespace, `from: CalculaTuCasa.com <info@calculatucasa.com>`, `Reply-To: info@thelusacia.com`, firma corporativa con logo y redirección en Squarespace `info@calculatucasa.com` → `info@thelusacia.com`).
+   - **Validación Sabadell en curso (Fase 5B):** 3 inmobiliarias interesadas en recibir el primer lead gratuito de prueba (`08201` Finques Ferran, `08202` Falgueras Immobiliària, `08203` ATTIC Sabadell), listas para recibir los primeros propietarios de **Meta Ads**.
+3. **Marco Legal, RGPD y Pixel (`/privacidad`, `/aviso-legal`, `MetaPixel.tsx`):**
    - Titular configurado en `src/lib/legal.ts`: **Lobador LLC** (`EIN 61-2065759`, `2105 Vista Oeste St NW, Suite E-1351, Albuquerque, NM 87120, Estados Unidos`, `info@thelusacia.com`).
    - Casilla obligatoria de consentimiento explícito en `LeadCaptureStep.tsx` (`ES`/`CA`/`EN`) registrada en PocketBase (`consentimiento`, `consentimiento_fecha`, `consentimiento_texto`).
+   - Pixel de Meta (`NEXT_PUBLIC_META_PIXEL_ID`) cargado en `app/layout.tsx` (`PageView` activo; `trackPixelEvent("Lead")` disponible en `src/components/MetaPixel.tsx` para conectar al envío de valoración).
 
 ---
 
