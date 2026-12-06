@@ -1,0 +1,6 @@
+- [x] Optimizar `SocialProofToast.tsx` para móviles (centrado y padding adaptable)
+- [x] Optimizar `HeroSection.tsx` (botón de ancho completo en móvil)
+- [x] Optimizar `PropertyDetailsStep.tsx` (rejilla de estado de conservación y selector de energía responsivo)
+- [x] Optimizar `ValuationDashboard.tsx` (tamaño del precio sugerido, barra de rango responsiva y CTA adaptado)
+- [x] Optimizar `SellModal.tsx` (paddings y textos del modal para pantallas pequeñas)
+- [x] Documentar resultados en el walkthrough

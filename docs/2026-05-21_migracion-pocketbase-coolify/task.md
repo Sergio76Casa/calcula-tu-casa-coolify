@@ -1,0 +1,10 @@
+- [x] Eliminar dependencias y cliente de Supabase (`package.json`, `src/lib/supabase.ts`, `src/lib/supabaseServer.ts`)
+- [x] Eliminar la carpeta `app/admin` obsoleta en Next.js
+- [x] Eliminar la carpeta local de configuración `supabase`
+- [x] Crear cliente ligero de API REST para PocketBase (`src/lib/pocketbase.ts`)
+- [x] Migrar `/api/valorar` para insertar propiedades y valoraciones en PocketBase
+- [x] Migrar `/api/lead` para gestionar leads (crear y actualizar) en PocketBase con IDs de 15 caracteres
+- [x] Crear `/api/banners` para consultar banners activos desde PocketBase de forma segura
+- [x] Migrar `SocialProofToast.tsx` para obtener banners desde `/api/banners`
+- [x] Migrar `LeadCaptureStep.tsx` para manejar el ID de 15 caracteres retornado por PocketBase
+- [/] Compilar y verificar el proyecto localmente
