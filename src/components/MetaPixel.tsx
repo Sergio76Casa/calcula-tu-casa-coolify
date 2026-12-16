@@ -3,10 +3,24 @@
 import { useEffect } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 
-export function trackPixelEvent(eventName: string, data?: Record<string, any>) {
+// Eventos estándar de Meta (track). Cualquier otro nombre va por trackCustom.
+const STANDARD_EVENTS = new Set([
+  "PageView", "ViewContent", "Lead", "Contact", "CompleteRegistration",
+  "InitiateCheckout", "Search", "SubmitApplication", "Schedule",
+]);
+
+/**
+ * Envía un evento al Píxel de Meta.
+ * ⚠️ NUNCA pasar datos personales (nombre, teléfono, email, dirección) en `data`:
+ * lo prohíben las condiciones de Meta Business Tools y el RGPD.
+ * `eventId` sirve para deduplicar con la API de Conversiones en el futuro.
+ */
+export function trackPixelEvent(eventName: string, data?: Record<string, any>, eventId?: string) {
+  const method = STANDARD_EVENTS.has(eventName) ? "track" : "trackCustom";
+  const options = eventId ? { eventID: eventId } : undefined;
   if (typeof window !== "undefined" && (window as any).fbq) {
-    (window as any).fbq("track", eventName, data);
-    console.log(`[Meta Pixel Event Tracked]: ${eventName}`, data);
+    (window as any).fbq(method, eventName, data ?? {}, options);
+    console.log(`[Meta Pixel ${method}]: ${eventName}`, data);
   } else {
     console.log(`[Meta Pixel Event Logged (Mocked)]: ${eventName}`, data);
   }

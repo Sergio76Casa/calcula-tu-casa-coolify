@@ -4,19 +4,18 @@ import { useState } from "react";
 import { T, type Lang, type Variant } from "@/lib/translations";
 import type { ValuationResult } from "./LoadingValuationStep";
 import { PriceTease, Field } from "./FormControls";
+import { trackPixelEvent } from "@/components/MetaPixel";
 
 // ─── Tipos ───────────────────────────────────────────────────────────────────
 
 interface LeadForm {
   nombre: string;
   telefono: string;
-  email: string;
 }
 
 interface FormErrors {
   nombre?: string;
   telefono?: string;
-  email?: string;
 }
 
 interface LeadCaptureStepProps {
@@ -56,6 +55,15 @@ const CONSENT_TEXT: Record<Lang, { before: string; link: string; after: string; 
   },
 };
 
+// ─── Validación de teléfono ──────────────────────────────────────────────────
+// España: 9 dígitos empezando por 6/7/8/9 (con +34/0034 opcional).
+// Internacional: empieza por "+" y tiene 9–15 dígitos.
+function isValidPhone(raw: string): boolean {
+  const compact = raw.replace(/[\s\-().]/g, "");
+  if (/^(\+34|0034)?[6789]\d{8}$/.test(compact)) return true;
+  return /^\+\d{9,15}$/.test(compact);
+}
+
 // ─── Componente principal ─────────────────────────────────────────────────────
 
 export default function LeadCaptureStep({
@@ -64,7 +72,7 @@ export default function LeadCaptureStep({
 }: LeadCaptureStepProps) {
   const tc = T(lang).capture;
   const consent = CONSENT_TEXT[lang];
-  const [form, setForm]         = useState<LeadForm>({ nombre: prefillName || "", telefono: "", email: "" });
+  const [form, setForm]         = useState<LeadForm>({ nombre: prefillName || "", telefono: "" });
   const [accepted, setAccepted] = useState(false);
   const [consentError, setConsentError] = useState(false);
   const [errors, setErrors]     = useState<FormErrors>({});
@@ -76,9 +84,7 @@ export default function LeadCaptureStep({
   function validate(f: LeadForm): FormErrors {
     const errs: FormErrors = {};
     if (f.nombre.trim().length < 2)             errs.nombre   = tc.errors.nombre;
-    if (!/^\+?[\d\s\-]{9,}$/.test(f.telefono)) errs.telefono = tc.errors.telefono;
-    // Email solo se valida si tiene contenido
-    if (f.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email)) errs.email = tc.errors.email;
+    if (!isValidPhone(f.telefono))              errs.telefono = tc.errors.telefono;
     return errs;
   }
 
@@ -109,7 +115,7 @@ export default function LeadCaptureStep({
           propiedad_id: result.propiedad_id,
           nombre:       form.nombre.trim(),
           telefono:     form.telefono.trim(),
-          email:        form.email.trim().toLowerCase(),
+          email:        "", // campo eliminado del formulario para reducir fricción
           test_variant: variant,
           utm_source:   utmSource   || null,
           utm_campaign: utmCampaign || null,
@@ -184,16 +190,6 @@ export default function LeadCaptureStep({
             placeholder={tc.fields.telefono.placeholder} autoComplete="tel"
             error={errors.telefono} onChange={set("telefono")} />
 
-          <Field
-            label={
-              <>
-                {tc.fields.email.label}
-                <span className="text-xs font-normal text-slate-500 ml-1">(opcional)</span>
-              </>
-            }
-            type="email" value={form.email}
-            placeholder={tc.fields.email.placeholder} autoComplete="email"
-            error={errors.email} onChange={set("email")} />
 
           {/* Consentimiento RGPD (obligatorio, no premarcado) */}
           <div>
@@ -223,7 +219,7 @@ export default function LeadCaptureStep({
           <div className="mt-2">
             <button type="submit" disabled={loading}
               className="w-full py-4 bg-gradient-to-r from-blue-500 to-emerald-500 hover:from-blue-400 hover:to-emerald-400 disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold text-lg rounded-xl transition-all duration-200 active:scale-[0.98] shadow-lg shadow-blue-500/30">
-              {loading ? tc.ctaLoading : '🔓 Desbloquear mi valoración ahora'}
+              {loading ? tc.ctaLoading : tc.cta}
             </button>
             <div className="flex justify-center gap-3 mt-2">
               <span className="text-xs text-slate-500">📄 PDF 4 páginas</span>
@@ -251,6 +247,7 @@ export default function LeadCaptureStep({
           href={`https://wa.me/34602499146?text=${encodeURIComponent('Hola, acabo de valorar mi propiedad en CalculaTuCasa.com y me gustaría recibir el informe PDF completo. ¿Podéis enviármelo por aquí?')}`}
           target="_blank"
           rel="noopener noreferrer"
+          onClick={() => trackPixelEvent("Contact", { canal: "whatsapp", paso: "captura" })}
           className="w-full flex items-center justify-center gap-2.5 py-3.5 bg-[#25D366]/10 hover:bg-[#25D366]/20 border border-[#25D366]/30 hover:border-[#25D366]/50 text-[#25D366] font-semibold text-sm rounded-xl transition-all"
         >
           <svg viewBox="0 0 24 24" className="w-5 h-5 fill-current" aria-hidden>

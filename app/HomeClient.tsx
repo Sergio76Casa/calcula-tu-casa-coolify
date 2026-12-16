@@ -76,7 +76,7 @@ function HomeInner({ variant }: { variant: Variant }) {
           onNext={(addr) => {
             setAddress(addr);
             setStep(2);
-            trackPixelEvent("IniciarValoracion", { address: addr });
+            trackPixelEvent("IniciarValoracion"); // sin dirección: es dato personal
           }}
         />
       )}
@@ -91,7 +91,11 @@ function HomeInner({ variant }: { variant: Variant }) {
       {step === 3 && valuationInput && (
         <LoadingValuationStep
           input={valuationInput}
-          onComplete={(res) => { setResult(res); setStep(4); }}
+          onComplete={(res) => {
+            setResult(res);
+            setStep(4);
+            trackPixelEvent("ValoracionCalculada", { tipo: details?.tipo });
+          }}
           onRetry={() => setStep(2)}
         />
       )}
@@ -110,7 +114,8 @@ function HomeInner({ variant }: { variant: Variant }) {
             setTelefonoInicial(tel);
             setLeadNombre(name);
             setStep(5); 
-            trackPixelEvent("Lead", { id, name });
+            // Sin nombre/teléfono (PII). eventID = leadId para deduplicar con CAPI.
+            trackPixelEvent("Lead", { content_name: "valoracion", currency: "EUR", value: 0 }, id);
           }}
         />
       )}

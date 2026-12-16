@@ -95,7 +95,7 @@ export const funnelTranslations = {
         telefono: { label: "Teléfono",        placeholder: "612 345 678", optional: "(opcional)" },
         email:    { label: "Email",           placeholder: "maria@ejemplo.com", optional: "(opcional — te enviaremos el PDF por correo)" },
       },
-      cta:        "🔓 Desbloquear mi valoración ahora",
+      cta:        "Ver mi valoración exacta →",
       ctaLoading: "Guardando...",
       privacy:    "🔒 Tus datos no serán compartidos con terceros sin tu consentimiento.",
       errors: {
@@ -217,7 +217,7 @@ export const funnelTranslations = {
         telefono: { label: "Telèfon",           placeholder: "612 345 678", optional: "(opcional)" },
         email:    { label: "Correu electrònic", placeholder: "maria@exemple.com", optional: "(opcional — t'enviarem el PDF por correu)" },
       },
-      cta:        "🔓 Desbloquejar la meva valoració ara",
+      cta:        "Veure la meva valoració exacta →",
       ctaLoading: "Guardant...",
       privacy:    "🔒 Les teves dades no seran compartides amb tercers sense el teu consentiment.",
       errors: {
@@ -339,7 +339,7 @@ export const funnelTranslations = {
         telefono: { label: "Phone",      placeholder: "+44 7911 123456", optional: "(optional)" },
         email:    { label: "Email",      placeholder: "john@example.com", optional: "(optional — we will email you the PDF)" },
       },
-      cta:        "🔓 Unlock my valuation now",
+      cta:        "See my exact valuation →",
       ctaLoading: "Saving...",
       privacy:    "🔒 Your data will not be shared with third parties without your consent.",
       errors: {

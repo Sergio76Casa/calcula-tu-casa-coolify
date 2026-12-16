@@ -5,6 +5,7 @@ services:
       dockerfile: Dockerfile
       args:
         - NEXT_PUBLIC_POCKETBASE_URL=https://pb.calculatucasa.com
+        - NEXT_PUBLIC_META_PIXEL_ID=2150212962186590
     ports:
       - "3000:3000"
     env_file:
