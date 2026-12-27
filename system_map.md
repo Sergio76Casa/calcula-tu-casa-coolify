@@ -1,8 +1,8 @@
 # ValorExacto (CalculaTuCasa.com) — System Map (Web & Arquitectura Técnica)
 
-> **Última actualización:** 2026-12-23  
+> **Última actualización:** 2026-12-27  
 > **Stack:** Next.js 14.2 (App Router · TypeScript · Tailwind CSS · Standalone Docker) + PocketBase v0.42.2 + Google Gemini 2.5 Flash + Leaflet + jsPDF + Meta Pixel  
-> **Entorno de Producción:** VPS Hetzner Cloud (`CAX11` Arm64 · Ubuntu 24.04 · `2.29.187.251`) orquestado con **Coolify v4.7.5** y proxy SSL Let's Encrypt  
+> **Entorno de Producción:** VPS Hetzner Cloud (`CAX11` Arm64 · Ubuntu 24.04 · `2.29.187.251`) orquestado con **Coolify v4.7.13** (auto-deploy en `push` a `main` vía webhook de GitHub) y proxy SSL Let's Encrypt  
 > **Dominios activos:** `https://calculatucasa.com` (Web) · `https://pb.calculatucasa.com` (PocketBase API & Admin)
 
 ---
@@ -93,7 +93,7 @@
 | `src/components/landing/ValuationDashboard.tsx` | Paso 5: visualización completa del informe, descarga del PDF con `jsPDF` y llamada opcional en segundo plano a `/api/enriquece-propiedad`. |
 | `src/components/landing/SellModal.tsx` | Modal de confirmación para propietarios que solicitan contacto directo con la agencia colaboradora de su zona. |
 | `src/components/MetaPixel.tsx` | Inicialización del Pixel de Meta (`NEXT_PUBLIC_META_PIXEL_ID` en build-time) y helper `trackPixelEvent` (`track` para estándar, `trackCustom` para personalizados, soporte `eventID` y sin PII). |
-| `src/components/SocialProofToast.tsx` | Notificaciones flotantes en tiempo real (*"María en Sabadell acaba de valorar su vivienda"*) alimentadas por `/api/banners` y `/api/names`. |
+| `src/components/SocialProofToast.tsx` | Notificaciones flotantes alimentadas por `/api/banners?meta=1` y `/api/names`. Controlado globalmente desde `/admin` vía `app_config.social_proof_enabled` (bloqueado por defecto si está desactivado). |
 | `src/components/ExitIntentModal.tsx` | Modal de retención cuando el usuario intenta abandonar la página antes de completar la valoración. |
 | `src/components/EnergyScale.tsx` | Escala visual A-G del Certificado de Eficiencia Energética y su impacto económico en la tasación. |
 
@@ -101,14 +101,14 @@
 | Archivo | Responsabilidad |
 | :--- | :--- |
 | `app/admin/page.tsx` | Punto de entrada de `/admin` protegido por `LoginGate.tsx`. |
-| `app/admin/LoginGate.tsx` | Autenticación del administrador (`info@thelusacia.com` / `123456`). |
-| `app/admin/AdminDashboard.tsx` | Carga en paralelo desde PocketBase de `leads` (con `expand: propiedad_id`), `valoraciones` y `zonas_inmobiliarias` (con `expand: inmobiliaria_id`). Cruza automáticamente el Código Postal de cada propiedad con la inmobiliaria asignada a esa zona. |
-| `app/admin/LeadsTable.tsx` | Tabla filtrable y paginada de Leads con 12 columnas (incluyendo **Campaña UTM**, **Estado de Envío**, **Inmobiliaria Asignada por CP** y exportador a **CSV**). |
+| `app/admin/LoginGate.tsx` | Autenticación del administrador (`_superusers` con fallback `404` a `admins`), botón ver/ocultar contraseña, `pbClient.authStore.clear()` previo al login (evita `401` por token caducado) y diferenciación de errores de conexión. |
+| `app/admin/AdminDashboard.tsx` | Carga en paralelo desde PocketBase de `leads` (`expand: propiedad_id`), `valoraciones` y `zonas_inmobiliarias` (`expand: inmobiliaria_id`). Cruza CP con agencia asignada, controla `lead_delivery_mode`, y renderiza las 6 secciones con contraer/expandir unificado (`▶`/`▼`, mapa y leads abiertos por defecto) y reordenación **Drag & Drop** (`⋮⋮` persistida en `localStorage`). |
+| `app/admin/LeadsTable.tsx` | Tabla avanzada de Leads con ID único copiable bajo la fecha, filtros por fecha (presets + rango), población auto-extraída, estado de envío y urgencia, ordenación por fecha/€, búsqueda ampliada (incluye ID), CSV filtrado con ID/población y modal de ficha completa (`👁`). |
 | `app/admin/MetricsRow.tsx` | KPIs superiores del panel (Total Leads, Valoraciones, Precio Medio, Conversión). |
 | `app/admin/AdminMap.tsx` | Mapa interactivo Leaflet con chinchetas de todas las propiedades valoradas y leads captados. |
 | `app/admin/AgenciesAdmin.tsx` & `ZonesTab.tsx` | CRUD completo para dar de alta/editar **Inmobiliarias colaboradoras** (con ordenación A-Z/Z-A/estado) y asignarles zonas por **Ciudad completa o CP manual**, mostrando la tabla agrupada por inmobiliaria (plegada por defecto con contador de CPs y desplegable bajo clic). |
 | `app/admin/ProspectsAdmin.tsx` | Módulo de prospección B2B (`🎯 Captación de Agencias`): Auto-Buscador nacional (52 provincias en `src/lib/spainProvincesExtra.ts` y `src/lib/barcelonaMunicipalities.ts`), envío masivo programado en Resend, historial de enviados/programados, respuesta rápida (`🔥 Interesada`) y unificador de duplicados por email. |
-| `app/admin/BannersAdmin.tsx` & `BannerForm.tsx` | Gestión de localidades y códigos postales activos para el sistema de Social Proof (59 municipios del área metropolitana de Barcelona precargados). |
+| `app/admin/BannersAdmin.tsx` & `BannerForm.tsx` | Gestión de localidades y códigos postales activos para Social Proof (59 municipios), más interruptor global (`Activo en web` / `Bloqueado en web`) persistido en `app_config` (`social_proof_enabled`). |
 | `app/admin/NamesAdmin.tsx` | Gestión de la lista de nombres utilizados en las notificaciones de Social Proof (`social_proof_names`). |
 
 ### 3.3 Motor de Valoración con IA (`src/lib/valorar/` y `app/api/valorar/route.ts`)
@@ -216,12 +216,19 @@ Todas las colecciones están desplegadas en **PocketBase v0.42.2** con campos `a
    - Añadidos `pbListAll` (paginación `perPage=500`) y `pbDelete` en `src/lib/pocketbase.ts`; actualizado `/api/inmobiliarias/buscar` para añadir nuevos CPs al registro existente en lugar de crear filas duplicadas.
    - Creado `POST /api/inmobiliarias/unificar` y botón `🧹 Unificar duplicados` para fusionar filas con el mismo email en 1 único registro con todos sus CPs.
    - Creado `GET /api/inmobiliarias/enviados` y panel `📧 Ver enviados` con estado de entrega en Resend, más cierre automático del redactor y banner de confirmación al enviar.
-19. **[2026-12-16] Fix Píxel de Meta en Build/RGPD y Simplificación de Captura (`docker-compose.yml`, `MetaPixel.tsx`, `HomeClient.tsx`, `LeadCaptureStep.tsx`, `funnel.ts` — Commit `8f6043f`, pendiente de deploy):**
-   - Añadido `NEXT_PUBLIC_META_PIXEL_ID` como `build.args` en `docker-compose.yml` para que Next.js lo inyecte al compilar.
+19. **[2026-12-16] Fix Píxel de Meta en Build/RGPD y Simplificación de Captura (`docker-compose.yml`, `MetaPixel.tsx`, `HomeClient.tsx`, `LeadCaptureStep.tsx`, `funnel.ts` — Commit `8f6043f`, desplegado y verificado en producción el `2026-12-27`):**
+   - Añadido `NEXT_PUBLIC_META_PIXEL_ID` como `build.args` en `docker-compose.yml` y configurado como Build Variable en Coolify.
    - Refactorizado `MetaPixel.tsx` (`track` solo para eventos estándar como `PageView`/`Lead`/`Contact`, `trackCustom` para `IniciarValoracion`/`ValoracionCalculada`, soporte de `eventID` para deduplicación futura con CAPI).
    - Eliminada PII de los eventos en `HomeClient.tsx` (`address` quitado de `IniciarValoracion`, `name` quitado de `Lead` pasando `id` como `eventID`) y añadido `ValoracionCalculada` al pasar del paso 3 al 4.
    - En `LeadCaptureStep.tsx` y `funnel.ts`: eliminado el campo `email`, validación estricta de teléfono español/internacional, CTA traducido (`es`/`ca`/`en`) y evento `Contact` al pulsar WhatsApp.
-   - *Pendiente para siguiente iteración (aún sin implementar):* deploy y verificación en producción con Pixel Helper, banner de cookies, retirada/revisión de `SocialProofToast`, ajuste de copy de consentimiento (1 vs varias agencias) y posible horquilla de precio previa en paso 4.
+   - Verificado en producción (`calculatucasa.com`): `fbevents.js`, `PageView`, `IniciarValoracion`, `ValoracionCalculada` y `Lead` con HTTP `200` y entrada en `/admin`.
+20. **[2026-12-27] Mejoras CRM `/admin`, Login, Control Global Social Proof y Reordenación Drag & Drop (Commits `2790a9f` y `d8af2c5`):**
+   - **`LoginGate.tsx`:** añadido botón ver/ocultar contraseña, `pbClient.authStore.clear()` previo a `authWithPassword` (resuelve error `401` por tokens caducados en `localStorage`), fallback a `admins` solo ante `404` y error diferenciado de red/PocketBase.
+   - **`LeadsTable.tsx`:** añadido ID de PocketBase visible y copiable bajo la fecha, filtros por fecha (presets `Hoy`/`7d`/`30d`/rango), población auto-extraída, envío y urgencia, ordenación por fecha/€, CSV filtrado con `ID` y `Población`, y modal de ficha completa (`👁` / clic en nombre).
+   - **Control global de Social Proof (`BannersAdmin.tsx`, `app/api/banners/route.ts`, `SocialProofToast.tsx`):** añadido checkbox `Activo en web` / `Bloqueado en web` en la cabecera de Social Proof conectado a `app_config.social_proof_enabled` (desactivado por defecto).
+   - **Unificación y Drag & Drop (`AdminDashboard.tsx`, `ProspectsAdmin.tsx`):** unificado el sentido de contraer/expandir (`▶` contraída / `▼` expandida) en las 6 secciones, mapa y leads ahora contraíbles (abiertos por defecto), y reordenación libre mediante tirador `⋮⋮` persistida en `localStorage`.
+   - **Auto-Deploy GitHub → Coolify:** activado `Deploy on push (webhooks)` en Coolify y configurado el webhook `push` (`application/json`) en `Sergio76Casa/calcula-tu-casa-coolify` hacia `http://2.29.187.251:8000/webhooks/source/github/events/manual` (verificado con `200 OK`).
+   - *Pendiente para siguiente iteración (si se decide más adelante):* banner de cookies (AEPD/LSSI) y ajuste de texto de consentimiento si se cambia el modelo de 1 agencia por CP.
 
 ---
 

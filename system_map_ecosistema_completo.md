@@ -1,6 +1,6 @@
 # CalculaTuCasa.com / LeadInmo AI — System Map del Proyecto Completo (Captación, Redes, ManyChat, Web y Monetización B2B)
 
-> **Última actualización:** 2026-12-23  
+> **Última actualización:** 2026-12-27  
 > **Modelo de Negocio:** Plataforma B2C de valoración gratuita de viviendas con IA (`CalculaTuCasa.com`) para captar propietarios vendedores cualificados y monetizarlos en formato B2B con agencias inmobiliarias por Código Postal (`LeadInmo AI`).
 
 ---
@@ -187,13 +187,15 @@ La arquitectura actual (**Next.js + PocketBase + OpenStreetMap/Nominatim + Gemin
    - **Contacto y Envío Masivo Programado en Resend:** selector de plantilla (*Tengo 1 lead en tu CP*, *Primer contacto frío*, *Último aviso exclusividad*, *🔥 Respuesta a Interesada*), selector de idioma (`CA`, `ES`, `EN`), programación de envíos estilo Gmail (`scheduled_at` con reintentos `429`), panel `🕒 Ver / Cancelar Correos Programados` (`/api/inmobiliarias/programados`) y panel **`📧 Ver enviados`** (`/api/inmobiliarias/enviados`) para consultar el estado de entrega en Resend (`Entregado`, `Enviado`, `Rebotado`).
    - **Envío de Email Corporativo (`POST /api/inmobiliarias/enviar-email`):** conectado con **Resend.com** (dominio `calculatucasa.com` verificado en Squarespace, `from: CalculaTuCasa.com <info@calculatucasa.com>`, `Reply-To: info@thelusacia.com`, firma corporativa con logo y redirección en Squarespace `info@calculatucasa.com` → `info@thelusacia.com`).
    - **Validación Sabadell en curso (Fase 5B):** 3 inmobiliarias interesadas en recibir el primer lead gratuito de prueba (`08201` Finques Ferran, `08202` Falgueras Immobiliària, `08203` ATTIC Sabadell), listas para recibir los primeros propietarios de **Meta Ads**.
-3. **Marco Legal, RGPD y Pixel (`/privacidad`, `/aviso-legal`, `MetaPixel.tsx`):**
+3. **Marco Legal, RGPD, Pixel y Control de Social Proof (`/privacidad`, `/aviso-legal`, `MetaPixel.tsx`, `/admin`):**
    - Titular configurado en `src/lib/legal.ts`: **Lobador LLC** (`EIN 61-2065759`, `2105 Vista Oeste St NW, Suite E-1351, Albuquerque, NM 87120, Estados Unidos`, `info@thelusacia.com`).
-   - Casilla obligatoria de consentimiento explícito en `LeadCaptureStep.tsx` (`ES`/`CA`/`EN`) registrada en PocketBase (`consentimiento`, `consentimiento_fecha`, `consentimiento_texto`). En el paso 4 se eliminó el campo `email` y se tradujo el CTA (`8f6043f`, pendiente de deploy).
-   - Pixel de Meta (`NEXT_PUBLIC_META_PIXEL_ID` pasado en `docker-compose.yml` build-args) cargado en `app/layout.tsx`: `PageView`, `Lead` (con `eventID`) y `Contact` (WhatsApp) vía `track`; `IniciarValoracion` y `ValoracionCalculada` vía `trackCustom`, sin PII.
-4. **Diagnóstico Meta Ads y Siguiente Paso de Tráfico (2026-12-16):**
+   - Casilla obligatoria de consentimiento explícito en `LeadCaptureStep.tsx` (`ES`/`CA`/`EN`) registrada en PocketBase (`consentimiento`, `consentimiento_fecha`, `consentimiento_texto`). En el paso 4 se eliminó el campo `email`, se validó teléfono español/internacional y se tradujo el CTA (`8f6043f`, desplegado y verificado).
+   - Pixel de Meta (`NEXT_PUBLIC_META_PIXEL_ID=2150212962186590` configurado en Coolify como Build Variable y en `docker-compose.yml`) **verificado en producción (`2026-12-27`)**: `PageView`, `Lead` (con `eventID`) y `Contact` (WhatsApp) vía `track`; `IniciarValoracion` y `ValoracionCalculada` vía `trackCustom`, sin PII (todos con respuesta HTTP `200`).
+   - **Social Proof (`SocialProofToast.tsx` + `BannersAdmin.tsx`):** controlado mediante interruptor global (`Activo en web` / `Bloqueado en web` en `app_config.social_proof_enabled`), **bloqueado por defecto** para tráfico frío.
+   - **CRM `/admin` (`2790a9f`, `d8af2c5`):** `LoginGate` con ver/ocultar contraseña y limpieza automática de token caducado (`authStore.clear()`), `LeadsTable` con ID único copiable, filtros (fecha, población, envío, urgencia), CSV filtrado y ficha completa (`👁`), más secciones unificadas (`▶`/`▼`) y reordenables por **Drag & Drop** (`⋮⋮`).
+4. **Diagnóstico Meta Ads y Siguiente Paso de Tráfico (`2026-12-16` → `2026-12-27`):**
    - La primera prueba en Meta Ads (`Sabadell - VALORAR`, objetivo *Interacción con la publicación*, €21,91 gastados) generó 25 interacciones (**24 reacciones, 1 compartido, 0 comentarios, 0 clics en el enlace, 0 leads**), confirmando que pedir comentario público `"VALORAR"` genera fricción y optimiza para *likes*.
-   - Decisión estratégica: tras desplegar y verificar el Píxel en producción, migrar el tráfico frío a campaña directa a la web (**Clientes potenciales / evento `Lead`** en Sabadell + Terrassa, 1 clic sin comentario público). Quedan pendientes para más adelante: banner de cookies, revisión/retirada de `SocialProofToast`, ajuste del texto de consentimiento (1 agencia vs varias) y horquilla previa de precio.
+   - Con el Píxel ya verificado en producción y Social Proof bloqueado por defecto, el siguiente paso inmediato es verificar el dominio en Business Manager, crear conversión personalizada sobre `ValoracionCalculada` y lanzar campaña de **Clientes potenciales (evento `Lead`)** en Sabadell + Terrassa (1 clic directo a la web). Queda pendiente para más adelante evaluar el banner de cookies (AEPD/LSSI).
 
 ---
 
@@ -201,7 +203,7 @@ La arquitectura actual (**Next.js + PocketBase + OpenStreetMap/Nominatim + Gemin
 
 | Archivo | Ubicación | Contenido |
 | :--- | :--- | :--- |
-| **[system_map.md](file:///c:/Users/USER/Desktop/Proyectos%20Antigravity/ValorExacto/system_map.md)** | Raíz (`ValorExacto/`) | Mapa técnico completo de la aplicación web Next.js 14, APIs, motor Gemini, generador PDF, esquema PocketBase y changelog de código (ítems 1 a 19). |
+| **[system_map.md](file:///c:/Users/USER/Desktop/Proyectos%20Antigravity/ValorExacto/system_map.md)** | Raíz (`ValorExacto/`) | Mapa técnico completo de la aplicación web Next.js 14, APIs, motor Gemini, generador PDF, esquema PocketBase y changelog de código (ítems 1 a 20). |
 | **[system_map_ecosistema_completo.md](file:///c:/Users/USER/Desktop/Proyectos%20Antigravity/ValorExacto/system_map_ecosistema_completo.md)** | Raíz (`ValorExacto/`) | Este documento: mapa global del negocio, redes sociales, flujo ManyChat, UTMs, prospección B2B y monetización. |
 | **[CREDENCIALES_SERVIDOR.md](file:///c:/Users/USER/Desktop/Proyectos%20Antigravity/ValorExacto/CREDENCIALES_SERVIDOR.md)** | Raíz (`ValorExacto/`, ignorado en Git) | Todas las URLs, IPs, usuarios y contraseñas de Hetzner, Coolify, PocketBase, `/admin` e Instagram. |
 | **[Checklist_Paso_a_Paso_Lanzamiento.md](file:///c:/Users/USER/Desktop/Proyectos%20Antigravity/ValorExacto/Estrategias%20lanzamiento/Checklist_Paso_a_Paso_Lanzamiento.md)** | `Estrategias lanzamiento/` | Checklist interactivo (Fases 1 a 5 completadas; **Fase 5B en curso: validación con inmobiliarias**; Fase 6: Meta Ads; Fase 8: hoja de ruta de tráfico). |
