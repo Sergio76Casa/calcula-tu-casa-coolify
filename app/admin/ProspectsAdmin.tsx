@@ -1097,6 +1097,7 @@ export default function ProspectsAdmin() {
         className="px-6 py-4 flex flex-wrap items-center justify-between gap-3 cursor-pointer hover:bg-white/[0.02] transition-colors"
       >
         <div className="flex items-center gap-3">
+          <span className="text-[10px] text-slate-400">{collapsed ? "▶" : "▼"}</span>
           <span className="text-lg">🎯</span>
           <div>
             <h2 className="text-sm font-bold text-white flex items-center gap-2">
@@ -1124,13 +1125,6 @@ export default function ProspectsAdmin() {
           >
             Ver /inmobiliarias ↗
           </a>
-          <button
-            type="button"
-            onClick={() => setCollapsed(!collapsed)}
-            className="text-xs text-slate-400 hover:text-white px-2 py-1"
-          >
-            {collapsed ? "▼ Expandir" : "▲ Ocultar"}
-          </button>
         </div>
       </div>
 

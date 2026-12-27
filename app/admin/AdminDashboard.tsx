@@ -35,6 +35,28 @@ function computeMetrics(leads: LeadRow[]): Metrics {
   };
 }
 
+const DEFAULT_SECTION_ORDER = ["banners", "names", "agencies", "prospects", "map", "leads"] as const;
+type SectionId = (typeof DEFAULT_SECTION_ORDER)[number];
+
+const SECTION_ORDER_KEY = "admin_section_order_v1";
+
+function loadSectionOrder(): SectionId[] {
+  if (typeof window === "undefined") return [...DEFAULT_SECTION_ORDER];
+  try {
+    const raw = localStorage.getItem(SECTION_ORDER_KEY);
+    if (!raw) return [...DEFAULT_SECTION_ORDER];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [...DEFAULT_SECTION_ORDER];
+    const valid = parsed.filter((id): id is SectionId =>
+      (DEFAULT_SECTION_ORDER as readonly string[]).includes(id)
+    );
+    const missing = DEFAULT_SECTION_ORDER.filter((id) => !valid.includes(id));
+    return [...valid, ...missing];
+  } catch {
+    return [...DEFAULT_SECTION_ORDER];
+  }
+}
+
 export default function AdminDashboard() {
   const [session,  setSession]  = useState<unknown>(null);
   const [checking, setChecking] = useState(true);
@@ -48,12 +70,37 @@ export default function AdminDashboard() {
   const [configId, setConfigId] = useState<string | null>(null);
   const [savingMode, setSavingMode] = useState(false);
 
+  // Orden y estado colapsado de secciones (mapa y leads abiertos por defecto)
+  const [sectionOrder,   setSectionOrder]   = useState<SectionId[]>([...DEFAULT_SECTION_ORDER]);
+  const [mapCollapsed,   setMapCollapsed]   = useState(false);
+  const [leadsCollapsed, setLeadsCollapsed] = useState(false);
+  const [dragHandleId,   setDragHandleId]   = useState<SectionId | null>(null);
+  const [draggingId,     setDraggingId]     = useState<SectionId | null>(null);
+  const [dragOverId,     setDragOverId]     = useState<SectionId | null>(null);
+
   useEffect(() => {
     const saved = localStorage.getItem("admin_lang") as Lang;
     if (saved && ["es", "ca", "en"].includes(saved)) {
       setLang(saved);
     }
+    setSectionOrder(loadSectionOrder());
   }, []);
+
+  function handleReorder(sourceId: SectionId, targetId: SectionId) {
+    if (sourceId === targetId) return;
+    setSectionOrder((prev) => {
+      const next = [...prev];
+      const fromIdx = next.indexOf(sourceId);
+      const toIdx = next.indexOf(targetId);
+      if (fromIdx === -1 || toIdx === -1) return prev;
+      const [moved] = next.splice(fromIdx, 1);
+      next.splice(toIdx, 0, moved);
+      try {
+        localStorage.setItem(SECTION_ORDER_KEY, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  }
 
   const handleLangChange = (l: Lang) => {
     setLang(l);
@@ -257,81 +304,153 @@ export default function AdminDashboard() {
           />
         )}
 
-        {/* Social Proof Banners */}
-        <BannersAdmin lang={lang} />
+        {/* Secciones reordenables por Drag & Drop */}
+        {sectionOrder.map((secId) => {
+          let content: React.ReactNode = null;
+          if (secId === "banners")   content = <BannersAdmin lang={lang} />;
+          if (secId === "names")     content = <NamesAdmin lang={lang} />;
+          if (secId === "agencies")  content = <AgenciesAdmin lang={lang} />;
+          if (secId === "prospects") content = <ProspectsAdmin />;
 
-        {/* Social Proof Names */}
-        <NamesAdmin lang={lang} />
+          if (secId === "map") {
+            if (mapPins.length === 0) return null;
+            content = (
+              <section className="bg-slate-900 border border-white/10 rounded-2xl p-5">
+                <button
+                  type="button"
+                  onClick={() => setMapCollapsed((c) => !c)}
+                  className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-400 hover:text-white transition-colors"
+                >
+                  <span className="text-[10px]">{mapCollapsed ? "▶" : "▼"}</span>
+                  <span>
+                    {t.map.title
+                      .replace("{count}", String(mapPins.length))
+                      .replace("{plural}", mapPins.length !== 1 ? (lang === "en" ? "es" : "es") : "")}
+                  </span>
+                </button>
+                {!mapCollapsed && (
+                  <div className="mt-4">
+                    <AdminMap pins={mapPins} lang={lang} />
+                  </div>
+                )}
+              </section>
+            );
+          }
 
-        {/* Agencies Administration */}
-        <AgenciesAdmin lang={lang} />
+          if (secId === "leads") {
+            content = (
+              <section className="bg-slate-900/40 border border-white/10 rounded-2xl p-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setLeadsCollapsed((c) => !c)}
+                      className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-400 hover:text-white transition-colors"
+                    >
+                      <span className="text-[10px]">{leadsCollapsed ? "▶" : "▼"}</span>
+                      <span>{t.leads.title}</span>
+                    </button>
+                    {loading && (
+                      <div className="w-4 h-4 border-2 border-slate-700 border-t-blue-400 rounded-full animate-spin" />
+                    )}
+                  </div>
 
-        {/* Agency Prospecting B2B */}
-        <ProspectsAdmin />
+                  {/* Selector Modo de Envío Telegram (Manual vs Automático) */}
+                  <div className="flex items-center gap-2 bg-slate-900 border border-white/10 rounded-xl p-1">
+                    <span className="text-[11px] text-slate-400 px-2 hidden sm:inline">Modo Telegram:</span>
+                    <button
+                      type="button"
+                      disabled={savingMode}
+                      onClick={() => handleToggleDeliveryMode("manual")}
+                      title="Te avisa a tu Telegram para que tú lo reenvíes con 1 clic por WhatsApp o Telegram"
+                      className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                        deliveryMode === "manual"
+                          ? "bg-amber-500/20 text-amber-300 border border-amber-400/40"
+                          : "text-slate-400 hover:text-white"
+                      }`}
+                    >
+                      ✋ Revisar y Reenviar
+                    </button>
+                    <button
+                      type="button"
+                      disabled={savingMode}
+                      onClick={() => handleToggleDeliveryMode("auto")}
+                      title="Envía el lead directo al Telegram de la inmobiliaria y te confirma a ti por Telegram"
+                      className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                        deliveryMode === "auto"
+                          ? "bg-emerald-500/20 text-emerald-300 border border-emerald-400/40"
+                          : "text-slate-400 hover:text-white"
+                      }`}
+                    >
+                      ⚡ Automático a Agencia
+                    </button>
+                  </div>
+                </div>
+                {!leadsCollapsed && (
+                  <div className="mt-4">
+                    {error ? (
+                      <div className="p-6 text-center text-red-400 text-sm bg-red-500/5 border border-red-500/20 rounded-2xl">
+                        {error}
+                      </div>
+                    ) : (
+                      <LeadsTable leads={leads} onRefresh={fetchLeads} lang={lang} />
+                    )}
+                  </div>
+                )}
+              </section>
+            );
+          }
 
-        {/* Map */}
-        {mapPins.length > 0 && (
-          <section>
-            <p className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">
-              {t.map.title
-                .replace("{count}", String(mapPins.length))
-                .replace("{plural}", mapPins.length !== 1 ? (lang === "en" ? "es" : "es") : "")}
-            </p>
-            <AdminMap pins={mapPins} lang={lang} />
-          </section>
-        )}
+          if (!content) return null;
 
-        {/* Leads Table */}
-        <section>
-          <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
-            <div className="flex items-center gap-3">
-              <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                {t.leads.title}
-              </p>
-              {loading && (
-                <div className="w-4 h-4 border-2 border-slate-700 border-t-blue-400 rounded-full animate-spin" />
-              )}
-            </div>
+          const isDragging = draggingId === secId;
+          const isDragOver = dragOverId === secId && draggingId !== secId;
 
-            {/* Selector Modo de Envío Telegram (Manual vs Automático) */}
-            <div className="flex items-center gap-2 bg-slate-900 border border-white/10 rounded-xl p-1">
-              <span className="text-[11px] text-slate-400 px-2 hidden sm:inline">Modo Telegram:</span>
-              <button
-                type="button"
-                disabled={savingMode}
-                onClick={() => handleToggleDeliveryMode("manual")}
-                title="Te avisa a tu Telegram para que tú lo reenvíes con 1 clic por WhatsApp o Telegram"
-                className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
-                  deliveryMode === "manual"
-                    ? "bg-amber-500/20 text-amber-300 border border-amber-400/40"
-                    : "text-slate-400 hover:text-white"
-                }`}
+          return (
+            <div
+              key={secId}
+              draggable={dragHandleId === secId}
+              onDragStart={(e) => {
+                setDraggingId(secId);
+                e.dataTransfer.effectAllowed = "move";
+                e.dataTransfer.setData("text/plain", secId);
+              }}
+              onDragOver={(e) => {
+                if (!draggingId) return;
+                e.preventDefault();
+                e.dataTransfer.dropEffect = "move";
+                if (dragOverId !== secId) setDragOverId(secId);
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                const src = (e.dataTransfer.getData("text/plain") || draggingId) as SectionId | null;
+                if (src) handleReorder(src, secId);
+                setDraggingId(null);
+                setDragOverId(null);
+                setDragHandleId(null);
+              }}
+              onDragEnd={() => {
+                setDraggingId(null);
+                setDragOverId(null);
+                setDragHandleId(null);
+              }}
+              className={`relative group transition-all rounded-2xl ${
+                isDragging ? "opacity-50 scale-[0.99]" : ""
+              } ${isDragOver ? "ring-2 ring-blue-400/60" : ""}`}
+            >
+              {/* Tirador discreto para arrastrar y reordenar */}
+              <div
+                onMouseDown={() => setDragHandleId(secId)}
+                onMouseUp={() => setDragHandleId(null)}
+                title="Arrastra para cambiar la posición de esta sección"
+                className="absolute -left-3 top-4 z-10 w-5 h-7 flex items-center justify-center rounded-md bg-slate-800/90 border border-white/10 text-slate-500 hover:text-white hover:border-blue-400/50 cursor-grab active:cursor-grabbing opacity-60 group-hover:opacity-100 transition-opacity select-none text-[11px] tracking-tighter"
               >
-                ✋ Revisar y Reenviar
-              </button>
-              <button
-                type="button"
-                disabled={savingMode}
-                onClick={() => handleToggleDeliveryMode("auto")}
-                title="Envía el lead directo al Telegram de la inmobiliaria y te confirma a ti por Telegram"
-                className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
-                  deliveryMode === "auto"
-                    ? "bg-emerald-500/20 text-emerald-300 border border-emerald-400/40"
-                    : "text-slate-400 hover:text-white"
-                }`}
-              >
-                ⚡ Automático a Agencia
-              </button>
+                ⋮⋮
+              </div>
+              {content}
             </div>
-          </div>
-          {error ? (
-            <div className="p-6 text-center text-red-400 text-sm bg-red-500/5 border border-red-500/20 rounded-2xl">
-              {error}
-            </div>
-          ) : (
-            <LeadsTable leads={leads} onRefresh={fetchLeads} lang={lang} />
-          )}
-        </section>
+          );
+        })}
 
       </main>
     </div>

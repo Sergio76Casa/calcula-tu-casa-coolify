@@ -47,14 +47,19 @@ async function detectUserLocation(): Promise<UserLoc> {
   }
 }
 
-async function fetchActiveBanners(): Promise<Banner[]> {
+async function fetchActiveBanners(): Promise<{ enabled: boolean; banners: Banner[] }> {
   try {
-    const res = await fetch("/api/banners");
-    if (!res.ok) return [];
-    return await res.json();
+    const res = await fetch("/api/banners?meta=1");
+    if (!res.ok) return { enabled: false, banners: [] };
+    const data = await res.json();
+    if (Array.isArray(data)) return { enabled: true, banners: data };
+    return {
+      enabled: Boolean(data?.enabled),
+      banners: Array.isArray(data?.banners) ? data.banners : [],
+    };
   } catch (err) {
     console.error("Error fetching active banners:", err);
-    return [];
+    return { enabled: false, banners: [] };
   }
 }
 
@@ -92,6 +97,7 @@ interface SocialProofToastProps {
 }
 
 export default function SocialProofToast({ lang, currentAddress }: SocialProofToastProps) {
+  const [enabled,  setEnabled]  = useState(false);
   const [visible,  setVisible]  = useState(false);
   const [location, setLocation] = useState<string | null>(null);
   const [name,     setName]     = useState("");
@@ -104,9 +110,12 @@ export default function SocialProofToast({ lang, currentAddress }: SocialProofTo
   useEffect(() => {
     let alive = true;
     (async () => {
-      const [locData, banners, nameData] = await Promise.all([
+      const bannerRes = await fetchActiveBanners();
+      if (!alive || !bannerRes.enabled) return;
+      setEnabled(true);
+
+      const [locData, nameData] = await Promise.all([
         detectUserLocation(),
-        fetchActiveBanners(),
         fetchNames()
       ]);
       if (!alive) return;
@@ -116,7 +125,7 @@ export default function SocialProofToast({ lang, currentAddress }: SocialProofTo
       }
       
       userLocRef.current = { city: locData.city, region: locData.region };
-      const pool = resolveLocalPool(locData.city, locData.region, banners, locData.postal);
+      const pool = resolveLocalPool(locData.city, locData.region, bannerRes.banners, locData.postal);
       localPoolRef.current = pool;
     })();
     return () => { alive = false; };
@@ -176,7 +185,7 @@ export default function SocialProofToast({ lang, currentAddress }: SocialProofTo
     return () => { clearTimeout(first); clearInterval(interval); };
   }, [fire]);
 
-  if (!location) return null;
+  if (!enabled || !location) return null;
 
   return (
     <div

@@ -17,11 +17,14 @@ interface BannersAdminProps {
 }
 
 export default function BannersAdmin({ lang = "es" }: BannersAdminProps) {
-  const [banners,    setBanners]    = useState<SocialBanner[]>([]);
-  const [loading,    setLoading]    = useState(false);
-  const [error,      setError]      = useState<string | null>(null);
-  const [editTarget, setEditTarget] = useState<SocialBanner | "new" | null>(null);
-  const [collapsed,  setCollapsed]  = useState(true);
+  const [banners,         setBanners]         = useState<SocialBanner[]>([]);
+  const [loading,         setLoading]         = useState(false);
+  const [error,           setError]           = useState<string | null>(null);
+  const [editTarget,      setEditTarget]      = useState<SocialBanner | "new" | null>(null);
+  const [collapsed,       setCollapsed]       = useState(true);
+  const [globalEnabled,   setGlobalEnabled]   = useState(false);
+  const [globalConfigId,  setGlobalConfigId]  = useState<string | null>(null);
+  const [savingGlobal,    setSavingGlobal]    = useState(false);
 
   const t = T(lang).admin.banners;
 
@@ -29,13 +32,43 @@ export default function BannersAdmin({ lang = "es" }: BannersAdminProps) {
     setLoading(true);
     setError(null);
     try {
-      const data = await pbClient.collection("social_proof_banners").getFullList({ sort: "location_name" });
+      const [data, cfg] = await Promise.all([
+        pbClient.collection("social_proof_banners").getFullList({ sort: "location_name" }),
+        pbClient.collection("app_config").getFirstListItem('key = "social_proof_enabled"').catch(() => null),
+      ]);
       setBanners((data as unknown as SocialBanner[]) ?? []);
+      if (cfg) {
+        setGlobalConfigId(cfg.id);
+        setGlobalEnabled(cfg.value === "true");
+      } else {
+        setGlobalConfigId(null);
+        setGlobalEnabled(false);
+      }
     } catch (err: any) {
       setError(err.message);
     }
     setLoading(false);
   }, []);
+
+  async function toggleGlobalSocialProof() {
+    setSavingGlobal(true);
+    const next = !globalEnabled;
+    try {
+      if (globalConfigId) {
+        await pbClient.collection("app_config").update(globalConfigId, { value: next ? "true" : "false" });
+      } else {
+        const created = await pbClient.collection("app_config").create({
+          key: "social_proof_enabled",
+          value: next ? "true" : "false",
+        });
+        setGlobalConfigId(created.id);
+      }
+      setGlobalEnabled(next);
+    } catch (err: any) {
+      setError(err.message || "No se pudo actualizar el estado de Social Proof");
+    }
+    setSavingGlobal(false);
+  }
 
   useEffect(() => { fetchBanners(); }, [fetchBanners]);
 
@@ -52,7 +85,7 @@ export default function BannersAdmin({ lang = "es" }: BannersAdminProps) {
 
   return (
     <section className="bg-slate-900 border border-white/10 rounded-2xl p-5">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-3 flex-wrap">
         <button
           onClick={() => setCollapsed(!collapsed)}
           className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-400 hover:text-white transition-colors"
@@ -60,12 +93,29 @@ export default function BannersAdmin({ lang = "es" }: BannersAdminProps) {
           <span className="text-[10px]">{collapsed ? "▶" : "▼"}</span>
           <span>{t.title.replace("{count}", String(banners.length))}</span>
         </button>
-        <button
-          onClick={() => setEditTarget("new")}
-          className="px-3 py-1.5 text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white rounded-xl transition-colors"
-        >
-          {t.newZone}
-        </button>
+        <div className="flex items-center gap-3">
+          <label
+            className="flex items-center gap-2 cursor-pointer select-none px-2.5 py-1 rounded-xl bg-slate-950 border border-white/10 hover:border-white/20 transition-colors"
+            title="Activar o bloquear las notificaciones flotantes de Social Proof en la web pública"
+          >
+            <input
+              type="checkbox"
+              checked={globalEnabled}
+              disabled={savingGlobal}
+              onChange={toggleGlobalSocialProof}
+              className="h-3.5 w-3.5 accent-emerald-500 cursor-pointer"
+            />
+            <span className={`text-[11px] font-semibold ${globalEnabled ? "text-emerald-400" : "text-rose-400"}`}>
+              {savingGlobal ? "Guardando..." : globalEnabled ? "Activo en web" : "Bloqueado en web"}
+            </span>
+          </label>
+          <button
+            onClick={() => setEditTarget("new")}
+            className="px-3 py-1.5 text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white rounded-xl transition-colors"
+          >
+            {t.newZone}
+          </button>
+        </div>
       </div>
 
       {error && (

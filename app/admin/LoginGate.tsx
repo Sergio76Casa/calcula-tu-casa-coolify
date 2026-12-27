@@ -21,6 +21,9 @@ export default function LoginGate({ lang = "es" }: LoginGateProps) {
     e.preventDefault();
     setLoading(true);
     setError("");
+    // Limpiar cualquier token previo/caducado en authStore antes de autenticar,
+    // para que el SDK no envíe un header Authorization inválido en authWithPassword.
+    pbClient.authStore.clear();
     try {
       try {
         await pbClient.collection("_superusers").authWithPassword(email.trim(), password);
