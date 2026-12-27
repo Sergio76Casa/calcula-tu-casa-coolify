@@ -1,6 +1,7 @@
-﻿import type { Metadata } from "next";
+import type { Metadata } from "next";
 import Link from "next/link";
 import { LEGAL } from "@/lib/legal";
+import CookiePolicy from "@/components/CookiePolicy";
 
 export const metadata: Metadata = {
   title: "Política de Privacidad | CalculaTuCasa.com",
@@ -74,6 +75,8 @@ export default function PrivacidadPage() {
         <p>
           La valoración es una estimación automática generada con inteligencia artificial y no sustituye a una tasación oficial.
         </p>
+
+        <CookiePolicy />
       </div>
     </main>
   );

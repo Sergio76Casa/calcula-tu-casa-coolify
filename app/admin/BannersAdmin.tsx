@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import { pbClient } from "@/lib/pocketbase-client";
 import BannerForm from "./BannerForm";
 import { T, type Lang } from "@/lib/translations";
+import { consentT } from "@/lib/translations/consent";
 
 export interface SocialBanner {
   id: string;
@@ -25,17 +26,24 @@ export default function BannersAdmin({ lang = "es" }: BannersAdminProps) {
   const [globalEnabled,   setGlobalEnabled]   = useState(false);
   const [globalConfigId,  setGlobalConfigId]  = useState<string | null>(null);
   const [savingGlobal,    setSavingGlobal]    = useState(false);
+  const [cookieEnabled,   setCookieEnabled]   = useState(false);
+  const [cookieConfigId,  setCookieConfigId]  = useState<string | null>(null);
+  const [savingCookie,    setSavingCookie]    = useState(false);
 
   const t = T(lang).admin.banners;
+  const tc = consentT(lang).admin;
 
   const fetchBanners = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [data, cfg] = await Promise.all([
+      const [data, cfg, cookieCfg] = await Promise.all([
         pbClient.collection("social_proof_banners").getFullList({ sort: "location_name" }),
         pbClient.collection("app_config").getFirstListItem('key = "social_proof_enabled"').catch(() => null),
+        pbClient.collection("app_config").getFirstListItem('key = "cookie_consent_enabled"').catch(() => null),
       ]);
+      setCookieConfigId(cookieCfg ? cookieCfg.id : null);
+      setCookieEnabled(cookieCfg ? cookieCfg.value === "true" : false);
       setBanners((data as unknown as SocialBanner[]) ?? []);
       if (cfg) {
         setGlobalConfigId(cfg.id);
@@ -72,6 +80,27 @@ export default function BannersAdmin({ lang = "es" }: BannersAdminProps) {
 
   useEffect(() => { fetchBanners(); }, [fetchBanners]);
 
+  // Interruptor del banner de cookies (mismo patrón que Social Proof; apagado por defecto)
+  async function toggleCookieConsent() {
+    setSavingCookie(true);
+    const next = !cookieEnabled;
+    try {
+      if (cookieConfigId) {
+        await pbClient.collection("app_config").update(cookieConfigId, { value: next ? "true" : "false" });
+      } else {
+        const created = await pbClient.collection("app_config").create({
+          key: "cookie_consent_enabled",
+          value: next ? "true" : "false",
+        });
+        setCookieConfigId(created.id);
+      }
+      setCookieEnabled(next);
+    } catch (err: any) {
+      setError(err.message || "No se pudo actualizar el banner de cookies");
+    }
+    setSavingCookie(false);
+  }
+
   async function toggleActive(banner: SocialBanner) {
     await pbClient.collection("social_proof_banners").update(banner.id, { is_active: !banner.is_active });
     fetchBanners();
@@ -107,6 +136,21 @@ export default function BannersAdmin({ lang = "es" }: BannersAdminProps) {
             />
             <span className={`text-[11px] font-semibold ${globalEnabled ? "text-emerald-400" : "text-rose-400"}`}>
               {savingGlobal ? "Guardando..." : globalEnabled ? "Activo en web" : "Bloqueado en web"}
+            </span>
+          </label>
+          <label
+            className="flex items-center gap-2 cursor-pointer select-none px-2.5 py-1 rounded-xl bg-slate-950 border border-white/10 hover:border-white/20 transition-colors"
+            title={tc.hint}
+          >
+            <input
+              type="checkbox"
+              checked={cookieEnabled}
+              disabled={savingCookie}
+              onChange={toggleCookieConsent}
+              className="h-3.5 w-3.5 accent-emerald-500 cursor-pointer"
+            />
+            <span className={`text-[11px] font-semibold ${cookieEnabled ? "text-emerald-400" : "text-rose-400"}`}>
+              {savingCookie ? tc.saving : `🍪 ${tc.label}: ${cookieEnabled ? tc.on : tc.off}`}
             </span>
           </label>
           <button

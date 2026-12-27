@@ -12,6 +12,7 @@ import SocialProofToast      from "@/components/SocialProofToast";
 import ExitIntentModal       from "@/components/ExitIntentModal";
 import { type Lang, type Variant } from "@/lib/translations";
 import { trackPixelEvent }   from "@/components/MetaPixel";
+import { getStoredPrefillName, stripPersonalParamsFromUrl } from "@/lib/urlPrivacy";
 
 // ─── Tipos y helpers ──────────────────────────────────────────────────────────
 
@@ -40,9 +41,18 @@ function HomeInner({ variant }: { variant: Variant }) {
   const searchParams  = useSearchParams();
   const utmSource     = searchParams.get("utm_source")   ?? "";
   const utmCampaign   = searchParams.get("utm_campaign") ?? "";
-  const utmName       = searchParams.get("utm_name")     ?? "";
+  const utmMedium     = searchParams.get("utm_medium")   ?? "";
+  const utmContent    = searchParams.get("utm_content")  ?? "";
+  const utmTerm       = searchParams.get("utm_term")     ?? "";
+  // utm_name es un dato personal: se guarda en sessionStorage y se quita de la URL (no debe llegar al Píxel)
+  const [utmName, setUtmName] = useState("");
 
+  useEffect(() => {
+    stripPersonalParamsFromUrl();
+    setUtmName(getStoredPrefillName());
+  }, []);
   useEffect(() => { setLang(detectLang()); }, []);
+  useEffect(() => { window.dispatchEvent(new CustomEvent("ctc-lang", { detail: lang })); }, [lang]);
   useEffect(() => { window.scrollTo(0, 0); }, [step]);
 
   function reset() { 
@@ -105,6 +115,9 @@ function HomeInner({ variant }: { variant: Variant }) {
           variant={variant}
           utmSource={utmSource}
           utmCampaign={utmCampaign}
+          utmMedium={utmMedium}
+          utmContent={utmContent}
+          utmTerm={utmTerm}
           result={result}
           prefillName={utmName}
           onBack={() => setStep(2)}

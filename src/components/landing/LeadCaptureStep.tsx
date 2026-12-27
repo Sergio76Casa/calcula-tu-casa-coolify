@@ -23,6 +23,9 @@ interface LeadCaptureStepProps {
   variant: Variant;
   utmSource?: string;
   utmCampaign?: string;
+  utmMedium?: string;
+  utmContent?: string;
+  utmTerm?: string;
   result: ValuationResult;
   prefillName?: string;
   onFinish?: (leadId: string, telefono: string, nombre: string) => void;
@@ -68,6 +71,7 @@ function isValidPhone(raw: string): boolean {
 
 export default function LeadCaptureStep({
   lang, variant, utmSource = "", utmCampaign = "",
+  utmMedium = "", utmContent = "", utmTerm = "",
   result, prefillName, onFinish, onBack,
 }: LeadCaptureStepProps) {
   const tc = T(lang).capture;
@@ -119,6 +123,9 @@ export default function LeadCaptureStep({
           test_variant: variant,
           utm_source:   utmSource   || null,
           utm_campaign: utmCampaign || null,
+          utm_medium:   utmMedium   || null,
+          utm_content:  utmContent  || null,
+          utm_term:     utmTerm     || null,
           lang:         lang,
           consentimiento: true,
           consentimiento_texto: `${consent.before}${consent.link}${consent.after}`,

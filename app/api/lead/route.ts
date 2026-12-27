@@ -1,79 +1,12 @@
 import { NextResponse } from "next/server";
 import { pbCreate, pbUpdate, pbList } from "@/lib/pocketbase";
 import { cleanPhone, sendTelegramAlert } from "@/lib/telegram";
+import { legacyUrgencyFromCampaign, formatCampaign } from "@/lib/campaign";
+import {
+  getDeliveryMode, extractOrLookupPostalCode, pickAllowed, situacionLines,
+  SITUACION_OCUPADA, SITUACION_ANUNCIADA, SITUACION_MOTIVO,
+} from "@/lib/leadHelpers";
 
-async function getDeliveryMode(): Promise<"manual" | "auto"> {
-  try {
-    const cfg = await pbList("app_config", `key = 'lead_delivery_mode'`);
-    if (cfg.length > 0 && cfg[0].value === "auto") {
-      return "auto";
-    }
-  } catch (err) {
-    console.error("[getDeliveryMode Error]", err);
-  }
-  return "manual";
-}
-
-async function extractOrLookupPostalCode(address: string): Promise<string> {
-  const cpMatch = address.match(/\b\d{5}\b/);
-  if (cpMatch) return cpMatch[0];
-
-  try {
-    const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(address)}&format=json&limit=1&addressdetails=1&countrycodes=es`;
-    const res = await fetch(url, {
-      headers: { "User-Agent": "CalculaTuCasa/1.2" },
-      signal: AbortSignal.timeout(1800),
-    });
-    if (res.ok) {
-      const data = await res.json();
-      if (data && data[0]) {
-        const postcode = data[0].address?.postcode;
-        if (postcode && /^\d{5}$/.test(postcode)) return postcode;
-        const dispMatch = data[0].display_name?.match(/\b\d{5}\b/);
-        if (dispMatch) return dispMatch[0];
-      }
-    }
-  } catch (err) {
-    console.error("[Postal Code Lookup Error]", err);
-  }
-  return "";
-}
-
-const SITUACION_OCUPADA: Record<string, string> = {
-  no: "No, está libre",
-  si: "Sí, ocupada o alquilada",
-};
-const SITUACION_ANUNCIADA: Record<string, string> = {
-  no: "Todavía no está a la venta",
-  portales: "Ya anunciada en portales",
-  inmobiliaria: "Ya está con una inmobiliaria",
-};
-const SITUACION_MOTIVO: Record<string, string> = {
-  cambio_casa: "Cambio de casa",
-  herencia: "Herencia",
-  economico: "Necesidad económica",
-  cambio_ciudad: "Cambio de ciudad/trabajo",
-  otro: "Otro",
-};
-
-function pickAllowed(value: unknown, allowed: Record<string, string>): string {
-  return typeof value === "string" && value in allowed ? value : "";
-}
-
-// Líneas legibles con la situación del inmueble (solo las que tengan dato)
-function situacionLines(lead: any): { label: string; value: string }[] {
-  const out: { label: string; value: string }[] = [];
-  if (lead?.venta_ocupada && SITUACION_OCUPADA[lead.venta_ocupada]) {
-    out.push({ label: "Ocupación", value: SITUACION_OCUPADA[lead.venta_ocupada] });
-  }
-  if (lead?.venta_anunciada && SITUACION_ANUNCIADA[lead.venta_anunciada]) {
-    out.push({ label: "Estado de la venta", value: SITUACION_ANUNCIADA[lead.venta_anunciada] });
-  }
-  if (lead?.venta_motivo && SITUACION_MOTIVO[lead.venta_motivo]) {
-    out.push({ label: "Motivo de venta", value: SITUACION_MOTIVO[lead.venta_motivo] });
-  }
-  return out;
-}
 
 async function handleRoutingAndNotification(
   lead: any,
@@ -110,6 +43,9 @@ async function handleRoutingAndNotification(
     }
 
     const deliveryMode = await getDeliveryMode();
+    // La urgencia SOLO sale de venta_urgencia (nunca de utm_campaign).
+    const urg: string = urgencia || lead.venta_urgencia || "";
+    const campaignText = formatCampaign(lead, true);
     const contactPhone = lead.telefono_final || lead.telefono;
 
     let leadDetails = "";
@@ -157,8 +93,8 @@ async function handleRoutingAndNotification(
     leadDetails += `• *${garTitle}:* ${garLabel}\n`;
     leadDetails += `• *Cert. Energético:* ${certLabel}\n`;
     leadDetails += `• *Valoración IA:* ${precioLabel}\n`;
-    if (lead.utm_source || lead.utm_campaign) {
-      leadDetails += `\n📣 *Campaña:* ${lead.utm_source || "directo"}${lead.utm_campaign ? ` · \`${lead.utm_campaign}\`` : ""}\n`;
+    if (campaignText) {
+      leadDetails += `\n📣 *Campaña:* \`${campaignText}\`\n`;
     }
 
     if (!agency) {
@@ -175,7 +111,7 @@ async function handleRoutingAndNotification(
       `- Nombre: ${lead.nombre}`,
       `- Teléfono: ${contactPhone}`,
       lead.email ? `- Email: ${lead.email}` : null,
-      urgencia || lead.utm_campaign ? `- Urgencia/Intención: ${urgencia || lead.utm_campaign}` : null,
+      urg ? `- Urgencia/Intención: ${urg}` : null,
       estadoVenta ? `- Situación venta: ${estadoVenta}` : null,
       ...situacionLines(lead).map((s) => `- ${s.label}: ${s.value}`),
       ``,
@@ -190,6 +126,8 @@ async function handleRoutingAndNotification(
       `- ${garTitle}: ${garLabel}`,
       `- Cert. Energético: ${certLabel}`,
       `- Valoración estimada IA: ${precioLabel}`,
+      campaignText ? `` : null,
+      campaignText ? `📣 Campaña: ${campaignText}` : null,
     ].filter((line) => line !== null);
 
     const waText = waLines.join("\n");
@@ -210,9 +148,10 @@ async function handleRoutingAndNotification(
         `• *${garTitle}:* ${garLabel}\n` +
         `• *Cert. Energético:* ${certLabel}\n` +
         `• *Valoración IA:* ${precioLabel}` +
-        (isHotLead || lead.utm_campaign ? `\n🔥 *Urgencia:* ${urgencia || lead.utm_campaign}` : "") +
+        (urg ? `\n🔥 *Urgencia:* ${urg}` : "") +
         (estadoVenta ? `\n📌 *Situación:* ${estadoVenta}` : "") +
-        situacionLines(lead).map((s) => `\n📌 *${s.label}:* ${s.value}`).join(""),
+        situacionLines(lead).map((s) => `\n📌 *${s.label}:* ${s.value}`).join("") +
+        (campaignText ? `\n📣 *Campaña:* \`${campaignText}\`` : ""),
         agency.telegram_chat_id.trim()
       );
 
@@ -253,11 +192,15 @@ export async function POST(req: Request) {
       email,
       test_variant,
       utm_source,
+      utm_medium,
       utm_campaign,
+      utm_content,
+      utm_term,
       lang,
       consentimiento,
       consentimiento_texto,
     } = body;
+    const utm = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim().slice(0, 200) : null);
 
     if (consentimiento !== true) {
       return NextResponse.json(
@@ -266,23 +209,37 @@ export async function POST(req: Request) {
       );
     }
 
-    const data = await pbCreate("leads", {
+    // Si utm_campaign trae una urgencia heredada (enlaces antiguos de ManyChat), se copia a venta_urgencia.
+    const legacyUrgency = legacyUrgencyFromCampaign(utm(utm_campaign));
+    const extraUtms = { utm_medium: utm(utm_medium), utm_content: utm(utm_content), utm_term: utm(utm_term) };
+    const leadData = {
       propiedad_id,
       nombre,
       telefono,
       email,
       test_variant,
-      utm_source,
-      utm_campaign,
+      utm_source: utm(utm_source),
+      utm_campaign: utm(utm_campaign),
+      ...(legacyUrgency ? { venta_urgencia: legacyUrgency } : {}),
       lang,
       consentimiento: true,
       consentimiento_fecha: new Date().toISOString(),
       consentimiento_texto: typeof consentimiento_texto === "string" ? consentimiento_texto.slice(0, 600) : "",
       pdf_downloaded: false,
       quiere_vender: false,
-    });
+    };
 
-    handleRoutingAndNotification(data, propiedad_id).catch(console.error);
+    // Si los campos utm_medium/content/term aún no existen en PocketBase, se reintenta sin ellos
+    // para que el alta del lead NUNCA falle por desplegar el código antes de crear los campos.
+    let data: any;
+    try {
+      data = await pbCreate("leads", { ...leadData, ...extraUtms });
+    } catch (err) {
+      console.warn("[api/lead] alta con UTMs extra falló, reintentando sin ellas:", err instanceof Error ? err.message : err);
+      data = await pbCreate("leads", leadData);
+    }
+
+    handleRoutingAndNotification({ ...extraUtms, ...data }, propiedad_id).catch(console.error);
 
     return NextResponse.json({ success: true, lead: { id: data.id } });
   } catch (err) {

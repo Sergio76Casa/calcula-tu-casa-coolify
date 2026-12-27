@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { T, type Lang } from "@/lib/translations";
+import { effectiveUrgency, isUrgent, formatCampaign } from "@/lib/campaign";
 
 export interface LeadRow {
   id:                     string;
@@ -13,6 +14,9 @@ export interface LeadRow {
   test_variant:           string | null;
   utm_source:             string | null;
   utm_campaign:           string | null;
+  utm_medium?:            string | null;
+  utm_content?:           string | null;
+  utm_term?:              string | null;
   pdf_downloaded:         boolean;
   lang:                   string | null;
   venta_urgencia?:        string | null;
@@ -111,7 +115,8 @@ function buildAgencyWaLink(l: LeadRow): string | null {
     `- Nombre: ${l.nombre}`,
     `- Teléfono: ${contactPhone}`,
     l.email ? `- Email: ${l.email}` : null,
-    l.venta_urgencia || l.utm_campaign ? `- Urgencia/Intención: ${l.venta_urgencia || l.utm_campaign}` : null,
+    effectiveUrgency(l) ? `- Urgencia/Intención: ${effectiveUrgency(l)}` : null,
+    formatCampaign(l) ? `- Campaña: ${formatCampaign(l)}` : null,
     l.venta_estado ? `- Situación venta: ${l.venta_estado}` : null,
     l.venta_ocupada ? `- Ocupada/alquilada: ${l.venta_ocupada === "si" ? "Sí" : "No (libre)"}` : null,
     l.venta_anunciada ? `- Ya a la venta: ${l.venta_anunciada}` : null,
@@ -139,8 +144,8 @@ function exportCSV(rows: LeadRow[], lang: Lang) {
 
   const headers = [
     "ID", t.headers[0], t.headers[1], t.headers[2], t.headers[3], t.headers[4], t.headers[5], "Población",
-    t.headers[6], t.headers[7], t.headers[8], "UTM Source", "UTM Campaign", t.headers[9], t.headers[10],
-    "Estado venta", "Estado Envío", "Agencia Asignada", "Fecha Envío"
+    t.headers[6], t.headers[7], "Idioma", t.headers[8], "UTM Source", "UTM Medium", "UTM Campaign", "UTM Content", "UTM Term",
+    t.headers[9], t.headers[10], "Estado venta", "Estado Envío", "Agencia Asignada", "Fecha Envío"
   ];
 
   const yesWord = lang === "en" ? "Yes" : "Sí";
@@ -155,9 +160,9 @@ function exportCSV(rows: LeadRow[], lang: Lang) {
     l.certificado_energetico === "pending" ? pendingWord : (l.certificado_energetico ?? ""),
     l.precio ? l.precio.toLocaleString("es-ES") : "",
     l.lang ?? "", l.test_variant ?? "",
-    l.utm_source ?? "", l.utm_campaign ?? "",
+    l.utm_source ?? "", l.utm_medium ?? "", l.utm_campaign ?? "", l.utm_content ?? "", l.utm_term ?? "",
     l.pdf_downloaded ? yesWord : noWord,
-    l.venta_urgencia ? (tm[l.venta_urgencia as keyof typeof tm]?.label || l.venta_urgencia) : "",
+    effectiveUrgency(l) ? (tm[effectiveUrgency(l) as keyof typeof tm]?.label || effectiveUrgency(l)) : "",
     l.venta_estado ?? "",
     l.sent_status === "Enviado" ? t.sent : t.notSent,
     l.assigned_agency ?? "—",
@@ -252,7 +257,7 @@ export default function LeadsTable({ leads, onRefresh, lang = "es" }: { leads: L
     const list = leads.filter((l) => {
       if (q.trim()) {
         const needle = q.trim().toLowerCase();
-        const hit = [l.id, l.nombre, l.email, l.telefono, l.telefono_final, l.direccion, l.utm_source, l.utm_campaign, l.assigned_agency]
+        const hit = [l.id, l.nombre, l.email, l.telefono, l.telefono_final, l.direccion, l.utm_source, l.utm_medium, l.utm_campaign, l.utm_content, l.assigned_agency]
           .some((f) => f?.toLowerCase().includes(needle));
         if (!hit) return false;
       }
@@ -280,10 +285,11 @@ export default function LeadsTable({ leads, onRefresh, lang = "es" }: { leads: L
       if (sentFilter === "not_sent" && l.sent_status === "Enviado") return false;
 
       if (urgencyFilter !== "all") {
-        const u = `${l.venta_urgencia ?? ""} ${l.utm_campaign ?? ""}`.toLowerCase();
-        if (urgencyFilter === "1_3" && !u.includes("1_3")) return false;
-        if (urgencyFilter === "3_6" && !u.includes("3_6")) return false;
-        if (urgencyFilter === "any_urgency" && !l.venta_urgencia && !l.utm_campaign) return false;
+        // La urgencia sale SOLO de venta_urgencia (o de un utm_campaign heredado de ManyChat, traducido).
+        const u = effectiveUrgency(l);
+        if (urgencyFilter === "1_3" && u !== "menos_3_meses") return false;
+        if (urgencyFilter === "3_6" && u !== "3_6_meses") return false;
+        if (urgencyFilter === "any_urgency" && !isUrgent(u)) return false;
       }
 
       return true;
@@ -377,7 +383,7 @@ export default function LeadsTable({ leads, onRefresh, lang = "es" }: { leads: L
             <option value="all">🔥 Todas las urgencias</option>
             <option value="1_3">Venta 1–3 meses</option>
             <option value="3_6">Venta 3–6 meses</option>
-            <option value="any_urgency">Solo con urgencia/campaña</option>
+            <option value="any_urgency">Solo con urgencia</option>
           </select>
 
           {hasActiveFilters && (
@@ -517,26 +523,14 @@ export default function LeadsTable({ leads, onRefresh, lang = "es" }: { leads: L
                   </Cell>
                   <Cell className="text-center">
                     <div className="flex flex-col items-center gap-1">
-                      {l.venta_urgencia ? (
-                        <Badge text={tm[l.venta_urgencia as keyof typeof tm]?.label || l.venta_urgencia} cls="bg-amber-500/20 text-amber-400" />
-                      ) : !l.utm_campaign && !l.utm_source ? (
+                      {effectiveUrgency(l) ? (
+                        <Badge text={tm[effectiveUrgency(l) as keyof typeof tm]?.label || effectiveUrgency(l)} cls="bg-amber-500/20 text-amber-400" />
+                      ) : !formatCampaign(l) ? (
                         <span className="text-slate-600">—</span>
                       ) : null}
-                      {l.utm_campaign && (
-                        <Badge
-                          text={l.utm_campaign}
-                          cls={
-                            l.utm_campaign.includes("1_3")
-                              ? "bg-rose-500/20 text-rose-300 border border-rose-400/30"
-                              : l.utm_campaign.includes("3_6")
-                                ? "bg-blue-500/20 text-blue-300 border border-blue-400/30"
-                                : "bg-slate-800 text-slate-300 border border-white/10"
-                          }
-                        />
-                      )}
-                      {l.utm_source && (
-                        <span className="text-[9px] text-slate-500 truncate max-w-[95px]" title={`Origen: ${l.utm_source}`}>
-                          {l.utm_source}
+                      {formatCampaign(l) && (
+                        <span className="text-[9px] text-slate-400 break-all leading-tight" title={`Campaña (source / medium / campaign / content): ${formatCampaign(l)}`}>
+                          📣 {formatCampaign(l)}
                         </span>
                       )}
                       {(l.venta_ocupada || l.venta_anunciada || l.venta_motivo) && (
@@ -633,8 +627,8 @@ export default function LeadsTable({ leads, onRefresh, lang = "es" }: { leads: L
               <div className="col-span-2"><span className="text-slate-500 block text-[10px]">DIRECCIÓN</span>{selectedLead.direccion || "—"}</div>
               <div><span className="text-slate-500 block text-[10px]">VALORACIÓN IA</span><span className="text-emerald-400 font-bold">{selectedLead.precio ? `${selectedLead.precio.toLocaleString("es-ES")} €` : "—"}</span></div>
               <div><span className="text-slate-500 block text-[10px]">INMUEBLE</span>{[selectedLead.raw_propiedad?.tipo, selectedLead.raw_propiedad?.m2 ? `${selectedLead.raw_propiedad.m2} m²` : null, selectedLead.raw_propiedad?.estado].filter(Boolean).join(" · ") || "—"}</div>
-              <div><span className="text-slate-500 block text-[10px]">UTM SOURCE / CAMPAIGN</span>{[selectedLead.utm_source, selectedLead.utm_campaign].filter(Boolean).join(" / ") || "—"}</div>
-              <div><span className="text-slate-500 block text-[10px]">URGENCIA / MOTIVO</span>{[selectedLead.venta_urgencia, selectedLead.venta_motivo].filter(Boolean).join(" · ") || "—"}</div>
+              <div><span className="text-slate-500 block text-[10px]">UTM SOURCE / MEDIUM / CAMPAIGN / CONTENT</span>{formatCampaign(selectedLead) || "—"}</div>
+              <div><span className="text-slate-500 block text-[10px]">URGENCIA / MOTIVO</span>{[effectiveUrgency(selectedLead), selectedLead.venta_motivo].filter(Boolean).join(" · ") || "—"}</div>
               <div><span className="text-slate-500 block text-[10px]">OCUPADA / ANUNCIADA</span>{[selectedLead.venta_ocupada ? `Ocupada: ${selectedLead.venta_ocupada}` : null, selectedLead.venta_anunciada ? `Anunciada: ${selectedLead.venta_anunciada}` : null].filter(Boolean).join(" · ") || "—"}</div>
               <div><span className="text-slate-500 block text-[10px]">AGENCIA / ENVÍO</span>{selectedLead.assigned_agency ? `${selectedLead.assigned_agency} (${selectedLead.sent_status || "—"})` : "Sin agencia"}</div>
             </div>

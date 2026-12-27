@@ -74,7 +74,6 @@ export default function AdminDashboard() {
   const [sectionOrder,   setSectionOrder]   = useState<SectionId[]>([...DEFAULT_SECTION_ORDER]);
   const [mapCollapsed,   setMapCollapsed]   = useState(false);
   const [leadsCollapsed, setLeadsCollapsed] = useState(false);
-  const [dragHandleId,   setDragHandleId]   = useState<SectionId | null>(null);
   const [draggingId,     setDraggingId]     = useState<SectionId | null>(null);
   const [dragOverId,     setDragOverId]     = useState<SectionId | null>(null);
 
@@ -144,6 +143,7 @@ export default function AdminDashboard() {
           id: r.id, created_at: r.created,
           nombre: r.nombre, telefono: r.telefono, telefono_final: r.telefono_final, email: r.email,
           test_variant: r.test_variant, utm_source: r.utm_source, utm_campaign: r.utm_campaign,
+          utm_medium: r.utm_medium, utm_content: r.utm_content, utm_term: r.utm_term,
           pdf_downloaded: r.pdf_downloaded, lang: r.lang,
           venta_urgencia: r.venta_urgencia, venta_estado: r.venta_estado, quiere_vender: r.quiere_vender,
           venta_ocupada: r.venta_ocupada, venta_anunciada: r.venta_anunciada, venta_motivo: r.venta_motivo,
@@ -409,12 +409,7 @@ export default function AdminDashboard() {
           return (
             <div
               key={secId}
-              draggable={dragHandleId === secId}
-              onDragStart={(e) => {
-                setDraggingId(secId);
-                e.dataTransfer.effectAllowed = "move";
-                e.dataTransfer.setData("text/plain", secId);
-              }}
+              data-section-card={secId}
               onDragOver={(e) => {
                 if (!draggingId) return;
                 e.preventDefault();
@@ -427,23 +422,29 @@ export default function AdminDashboard() {
                 if (src) handleReorder(src, secId);
                 setDraggingId(null);
                 setDragOverId(null);
-                setDragHandleId(null);
-              }}
-              onDragEnd={() => {
-                setDraggingId(null);
-                setDragOverId(null);
-                setDragHandleId(null);
               }}
               className={`relative group transition-all rounded-2xl ${
                 isDragging ? "opacity-50 scale-[0.99]" : ""
-              } ${isDragOver ? "ring-2 ring-blue-400/60" : ""}`}
+              } ${isDragOver ? "ring-2 ring-blue-400/70" : ""}`}
             >
-              {/* Tirador discreto para arrastrar y reordenar */}
+              {/* Tirador siempre draggable para arrastrar y reordenar sin fallos */}
               <div
-                onMouseDown={() => setDragHandleId(secId)}
-                onMouseUp={() => setDragHandleId(null)}
-                title="Arrastra para cambiar la posición de esta sección"
-                className="absolute -left-3 top-4 z-10 w-5 h-7 flex items-center justify-center rounded-md bg-slate-800/90 border border-white/10 text-slate-500 hover:text-white hover:border-blue-400/50 cursor-grab active:cursor-grabbing opacity-60 group-hover:opacity-100 transition-opacity select-none text-[11px] tracking-tighter"
+                draggable
+                onDragStart={(e) => {
+                  setDraggingId(secId);
+                  e.dataTransfer.effectAllowed = "move";
+                  e.dataTransfer.setData("text/plain", secId);
+                  const card = e.currentTarget.closest("[data-section-card]") as HTMLElement | null;
+                  if (card && e.dataTransfer.setDragImage) {
+                    e.dataTransfer.setDragImage(card, 24, 24);
+                  }
+                }}
+                onDragEnd={() => {
+                  setDraggingId(null);
+                  setDragOverId(null);
+                }}
+                title="Arrastra desde aquí para mover esta sección arriba o abajo"
+                className="absolute -left-3.5 top-3.5 z-20 w-6 h-8 flex items-center justify-center rounded-lg bg-slate-800 border border-white/15 text-slate-400 hover:text-white hover:border-blue-400/60 cursor-grab active:cursor-grabbing opacity-75 group-hover:opacity-100 transition-all select-none text-xs tracking-tighter shadow-md"
               >
                 ⋮⋮
               </div>
