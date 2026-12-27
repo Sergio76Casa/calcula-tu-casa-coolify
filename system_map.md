@@ -1,6 +1,6 @@
 # ValorExacto (CalculaTuCasa.com) — System Map (Web & Arquitectura Técnica)
 
-> **Última actualización:** 2026-12-02  
+> **Última actualización:** 2026-12-23  
 > **Stack:** Next.js 14.2 (App Router · TypeScript · Tailwind CSS · Standalone Docker) + PocketBase v0.42.2 + Google Gemini 2.5 Flash + Leaflet + jsPDF + Meta Pixel  
 > **Entorno de Producción:** VPS Hetzner Cloud (`CAX11` Arm64 · Ubuntu 24.04 · `2.29.187.251`) orquestado con **Coolify v4.7.5** y proxy SSL Let's Encrypt  
 > **Dominios activos:** `https://calculatucasa.com` (Web) · `https://pb.calculatucasa.com` (PocketBase API & Admin)
@@ -73,8 +73,8 @@
 ### Los 5 Pasos del Embudo en `app/HomeClient.tsx`:
 1. **`Step 1` (`HeroSection.tsx` + `AddressInput.tsx`):** Autocompletado de dirección en España con Nominatim OSM y vista previa en mapa (`MapPreview.tsx`). Dispara evento de Meta Pixel `IniciarValoracion`. *(Optimizado para móvil: sin `autoFocus` y alineado arriba con `scrollTo(0, 0)` en cada cambio de paso).*
 2. **`Step 2` (`PropertyDetailsStep.tsx`):** Captura rápida de `m2`, `estado` (*reformado, bueno, a reformar*), `tipo` (*piso, casa*), `habitaciones`, extras condicionales (`ascensor` en pisos y casas, `garaje` / `plaza de parking` en pisos y casas, `jardin` en casas) y `energyCertificate` (A-G).
-3. **`Step 3` (`LoadingValuationStep.tsx`):** Pantalla animada de análisis por IA que invoca `POST /api/valorar`.
-4. **`Step 4` (`LeadCaptureStep.tsx`):** Muro de desbloqueo con precio difuminado (`PriceTease`), testimonios rotatorios, cuenta atrás de 10 minutos y formulario de captura (`nombre` pre-rellenado desde `utm_name`, `telefono` obligatorio, `email` opcional). Invoca `POST /api/lead`.
+3. **`Step 3` (`LoadingValuationStep.tsx`):** Pantalla animada de análisis por IA que invoca `POST /api/valorar`. Al completarse dispara evento personalizado `ValoracionCalculada` (`trackCustom`, sin PII).
+4. **`Step 4` (`LeadCaptureStep.tsx`):** Muro de desbloqueo con precio difuminado (`PriceTease`) y formulario de captura simplificado (`nombre` pre-rellenado desde `utm_name`, `telefono` obligatorio con validación española/internacional; campo `email` eliminado para reducir fricción). Invoca `POST /api/lead` y dispara `Lead` con `eventID` (y `Contact` en el botón de WhatsApp).
 5. **`Step 5` (`ValuationDashboard.tsx`):** Dashboard final con precio sugerido, rango mínimo/máximo, alquiler estimado, rentabilidad bruta, tiempo estimado de venta, impacto energético (`EnergyScale.tsx`), análisis de servicios del barrio (`NeighbourhoodDetail.tsx`), botón de generación de **Informe Oficial en PDF de 5 páginas** (`generatePDF.ts`) y modal de contacto con agencia (`SellModal.tsx`).
 
 ---
@@ -89,10 +89,10 @@
 | `src/components/landing/AddressInput.tsx` | Buscador con debounce (420 ms) contra Nominatim OpenStreetMap (`countrycodes=es`), botón de **Geolocalización GPS en 1 clic (`handleLocateMe`)** con geocodificación inversa (`nominatim/reverse`) y previsualización automática de coordenadas en `MapPreview.tsx`. |
 | `src/components/landing/PropertyDetailsStep.tsx` | Paso 2: selectores táctiles de m², habitaciones, tipo de inmueble, estado de conservación, extras y certificado energético. |
 | `src/components/landing/LoadingValuationStep.tsx` | Paso 3: barra de progreso por etapas y llamada asíncrona a `POST /api/valorar`. |
-| `src/components/landing/LeadCaptureStep.tsx` | Paso 4: teaser del precio calculado, pre-llenado de `prefillName` (`utm_name`), validación de teléfono español y envío a `POST /api/lead`. |
+| `src/components/landing/LeadCaptureStep.tsx` | Paso 4: teaser del precio calculado, pre-llenado de `prefillName` (`utm_name`), validación estricta de teléfono español/internacional (sin campo `email`), CTA traducido (`es`/`ca`/`en`), evento `Contact` en WhatsApp y envío a `POST /api/lead`. |
 | `src/components/landing/ValuationDashboard.tsx` | Paso 5: visualización completa del informe, descarga del PDF con `jsPDF` y llamada opcional en segundo plano a `/api/enriquece-propiedad`. |
 | `src/components/landing/SellModal.tsx` | Modal de confirmación para propietarios que solicitan contacto directo con la agencia colaboradora de su zona. |
-| `src/components/MetaPixel.tsx` | Inicialización del Pixel de Meta (`NEXT_PUBLIC_META_PIXEL_ID`) y helper `trackPixelEvent`. |
+| `src/components/MetaPixel.tsx` | Inicialización del Pixel de Meta (`NEXT_PUBLIC_META_PIXEL_ID` en build-time) y helper `trackPixelEvent` (`track` para estándar, `trackCustom` para personalizados, soporte `eventID` y sin PII). |
 | `src/components/SocialProofToast.tsx` | Notificaciones flotantes en tiempo real (*"María en Sabadell acaba de valorar su vivienda"*) alimentadas por `/api/banners` y `/api/names`. |
 | `src/components/ExitIntentModal.tsx` | Modal de retención cuando el usuario intenta abandonar la página antes de completar la valoración. |
 | `src/components/EnergyScale.tsx` | Escala visual A-G del Certificado de Eficiencia Energética y su impacto económico en la tasación. |
@@ -216,6 +216,12 @@ Todas las colecciones están desplegadas en **PocketBase v0.42.2** con campos `a
    - Añadidos `pbListAll` (paginación `perPage=500`) y `pbDelete` en `src/lib/pocketbase.ts`; actualizado `/api/inmobiliarias/buscar` para añadir nuevos CPs al registro existente en lugar de crear filas duplicadas.
    - Creado `POST /api/inmobiliarias/unificar` y botón `🧹 Unificar duplicados` para fusionar filas con el mismo email en 1 único registro con todos sus CPs.
    - Creado `GET /api/inmobiliarias/enviados` y panel `📧 Ver enviados` con estado de entrega en Resend, más cierre automático del redactor y banner de confirmación al enviar.
+19. **[2026-12-16] Fix Píxel de Meta en Build/RGPD y Simplificación de Captura (`docker-compose.yml`, `MetaPixel.tsx`, `HomeClient.tsx`, `LeadCaptureStep.tsx`, `funnel.ts` — Commit `8f6043f`, pendiente de deploy):**
+   - Añadido `NEXT_PUBLIC_META_PIXEL_ID` como `build.args` en `docker-compose.yml` para que Next.js lo inyecte al compilar.
+   - Refactorizado `MetaPixel.tsx` (`track` solo para eventos estándar como `PageView`/`Lead`/`Contact`, `trackCustom` para `IniciarValoracion`/`ValoracionCalculada`, soporte de `eventID` para deduplicación futura con CAPI).
+   - Eliminada PII de los eventos en `HomeClient.tsx` (`address` quitado de `IniciarValoracion`, `name` quitado de `Lead` pasando `id` como `eventID`) y añadido `ValoracionCalculada` al pasar del paso 3 al 4.
+   - En `LeadCaptureStep.tsx` y `funnel.ts`: eliminado el campo `email`, validación estricta de teléfono español/internacional, CTA traducido (`es`/`ca`/`en`) y evento `Contact` al pulsar WhatsApp.
+   - *Pendiente para siguiente iteración (aún sin implementar):* deploy y verificación en producción con Pixel Helper, banner de cookies, retirada/revisión de `SocialProofToast`, ajuste de copy de consentimiento (1 vs varias agencias) y posible horquilla de precio previa en paso 4.
 
 ---
 
